@@ -1,0 +1,11 @@
+pandas>=2.0
+numpy>=1.24
+curl_cffi>=0.7
+requests>=2.31
+pyyaml>=6.0
+
+# server + cloud database
+fastapi>=0.110
+uvicorn[standard]>=0.29
+psycopg2-binary>=2.9      # only imported when DATABASE_URL is set
+

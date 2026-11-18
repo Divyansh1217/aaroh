@@ -1,0 +1,370 @@
+"""API data layer — everything a dashboard needs, as plain JSON-able dicts.
+
+This module has no web framework in it. It reads the ledger, the market-data
+endpoints and the analysis pipeline and returns dictionaries, so the same
+functions back the HTTP surface, the CLI and the tests.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from ..core import backtest as bt
+from ..core import learning, ledger, portfolio, quality, regime, signal
+from ..core.config import DATA_DIR, Settings
+from ..endpoints import market_data
+from ..endpoints.gateway import AUDIT_DIR
+from ..models import build_receipt
+
+
+def _load_settings() -> Settings:
+    return Settings.load()
+
+
+def _limits(s: Settings) -> signal.RiskLimits:
+    return signal.RiskLimits.from_dict(s.risk)
+
+
+def _symbol_df(symbol: str, s: Settings | None = None, period: str | None = None):
+    s = s or _load_settings()
+    return market_data.to_frame(market_data.history(
+        symbol, period=period or s.market.get("period", "1y"), interval="1d"
+    ))
+
+
+# --------------------------------------------------------------------------
+# top level
+# --------------------------------------------------------------------------
+
+def overview() -> dict:
+    s = _load_settings()
+    limits = _limits(s)
+    st = portfolio.state_from_ledger(limits.capital)
+    stats = ledger.stats()
+    return {
+        "market": s.market,
+        "watchlist": s.watchlist,
+        "risk": s.risk,
+        "router": {
+            "base_url": s.router.base_url,
+            "default_model": s.router.default_model,
+            "tasks": s.router.tasks,
+            "otpm_budget": s.router.otpm_budget,
+        },
+        "gateway": s.gateway,
+        "capital": limits.capital,
+        "portfolio": st.as_dict(),
+        "stats": stats,
+        "lessons": len(learning.checklist()),
+        "receipts": _count_dir(DATA_DIR / "receipts"),
+        "reports": _count_dir(DATA_DIR / "reports"),
+        "gateway_calls": _count_lines(AUDIT_DIR / "audit.jsonl"),
+    }
+
+
+def _count_dir(d: Path) -> int:
+    return len([p for p in d.iterdir() if p.is_file()]) if d.exists() else 0
+
+
+def _count_lines(p: Path) -> int:
+    if not p.exists():
+        return 0
+    try:
+        return sum(1 for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip())
+    except Exception:
+        return 0
+
+
+def watchlist_scan() -> list[dict]:
+    s = _load_settings()
+    limits = _limits(s)
+    rows = []
+    for sym in s.watchlist:
+        try:
+            df = _symbol_df(sym, s)
+            t = signal.build_thesis(sym, df, limits)
+            q = quality.validate_series(sym, df)
+            rg = regime.classify(t.indicators)
+            rows.append({
+                "symbol": sym,
+                "price": t.price,
+                "direction": t.direction,
+                "composite": round(t.composite, 2),
+                "confidence": round(t.confidence, 1),
+                "decision_score": signal.decision_score(t),
+                "rsi14": round(t.indicators.get("rsi14", 0.0), 1),
+                "vol_ratio": round(t.indicators.get("vol_ratio", 0.0), 2),
+                "ann_vol_pct": round(t.indicators.get("ann_vol_pct", 0.0), 1),
+                "regime": rg.as_dict(),
+                "data_ok": q.ok,
+                "rationale": t.rationale,
+            })
+        except Exception as e:
+            rows.append({"symbol": sym, "error": f"{type(e).__name__}: {e}"})
+    rows.sort(key=lambda r: r.get("composite", -99), reverse=True)
+    return rows
+
+
+# --------------------------------------------------------------------------
+# per symbol
+# --------------------------------------------------------------------------
+
+def _base_symbol(symbol: str, s: Settings | None = None, period: str | None = None) -> dict:
+    s = s or _load_settings()
+    limits = _limits(s)
+    symbol = symbol.upper()
+    df = _symbol_df(symbol, s, period)
+    meta = market_data.quote_meta(symbol)
+    t = signal.build_thesis(symbol, df, limits, meta)
+    q = quality.validate_series(symbol, df)
+    rg = regime.classify(t.indicators)
+    receipt = build_receipt(t, regime=rg.as_dict())
+    flows = None
+    try:
+        from ..endpoints import flows as flows_ep
+        from ..core import flow_score
+        alignment = flow_score.assess(
+            flows_ep.volume_profile(df),
+            flows_ep.news_sentiment(market_data.news(symbol)[:8]),
+            flows_ep.market_turnover(),
+        )
+        flows = alignment.as_dict()
+        t = signal.build_thesis(symbol, df, limits, meta, flows=alignment)
+        receipt = build_receipt(t, regime=rg.as_dict())
+    except Exception:
+        flows = None
+    return {
+        "symbol": symbol,
+        "thesis": t.as_dict(),
+        "flows": flows,
+        "flow_sources": {
+            "volume": "yahoo (NSE delivery quantity unavailable)",
+            "market_turnover": "nseindia.com/api/market-turnover",
+            "fii_dii": "unavailable — NSE does not expose it to a plain client",
+        },
+        "indicators": {k: (round(v, 4) if isinstance(v, float) else v)
+                       for k, v in t.indicators.items()},
+        "quality": q.as_dict(),
+        "regime": rg.as_dict(),
+        "receipt": receipt.as_dict(),
+        "meta": {k: meta.get(k) for k in
+                 ("longName", "currency", "regularMarketPrice", "fiftyTwoWeekHigh",
+                  "fiftyTwoWeekLow", "marketCap", "trailingPE")},
+        "news": market_data.news(symbol)[:8],
+    }
+
+
+def symbol_detail(symbol: str) -> dict:
+    return _base_symbol(symbol)
+
+
+def symbol_quality(symbol: str) -> dict:
+    s = _load_settings()
+    df = _symbol_df(symbol, s)
+    return quality.validate_series(symbol.upper(), df).as_dict()
+
+
+def symbol_regime(symbol: str) -> dict:
+    s = _load_settings()
+    df = _symbol_df(symbol, s)
+    t = signal.build_thesis(symbol.upper(), df, _limits(s))
+    return regime.classify(t.indicators).as_dict()
+
+
+def symbol_receipt(symbol: str) -> dict:
+    return _base_symbol(symbol)["receipt"]
+
+
+def symbol_backtest(symbol: str) -> dict:
+    s = _load_settings()
+    res = bt.backtest(
+        symbol.upper(), _limits(s),
+        period=s.backtest.get("period", "3y"),
+        cost_buy_pct=float(s.backtest.get("cost_buy_pct", 0.1366)),
+    cost_sell_pct=float(s.backtest.get("cost_sell_pct", 0.1246)),
+        slippage_pct=float(s.backtest.get("slippage_pct", 0.10)),
+        horizon=int(s.backtest.get("horizon", 20)),
+    )
+    return res.summary()
+
+
+def symbol_indicators(symbol: str) -> dict:
+    s = _load_settings()
+    df = _symbol_df(symbol, s)
+    t = signal.build_thesis(symbol.upper(), df, _limits(s))
+    return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in t.indicators.items()}
+
+
+# --------------------------------------------------------------------------
+# ledger
+# --------------------------------------------------------------------------
+
+def decisions(status: str | None = None) -> list[dict]:
+    if status == "open":
+        rows = ledger.open_decisions()
+    else:
+        with ledger.connect() as db:
+            rows = [dict(r) for r in db.execute(
+                "SELECT * FROM decisions ORDER BY id DESC LIMIT 500")]
+    return rows
+
+
+def decision_detail(decision_id: int) -> dict:
+    with ledger.connect() as db:
+        row = db.execute("SELECT * FROM decisions WHERE id=?", (decision_id,)).fetchone()
+        if not row:
+            raise LookupError(f"no decision {decision_id}")
+        d = dict(row)
+        d["outcome"] = db.execute(
+            "SELECT * FROM outcomes WHERE decision_id=?", (decision_id,)
+        ).fetchone()
+        d["outcome"] = dict(d["outcome"]) if d["outcome"] else None
+    for key in ("thesis", "indicators", "reasoning"):
+        if d.get(key):
+            try:
+                d[key] = json.loads(d[key])
+            except Exception:
+                pass
+    return d
+
+
+def close_decision(decision_id: int, price: float, note: str = "") -> dict:
+    return ledger.close_decision(decision_id, price, note)
+
+
+def stats() -> dict:
+    return ledger.stats()
+
+
+def lessons() -> list[dict]:
+    return learning.checklist()
+
+
+def runs(limit: int = 50) -> list[dict]:
+    with ledger.connect() as db:
+        return [dict(r) for r in db.execute(
+            "SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+def portfolio_state() -> dict:
+    s = _load_settings()
+    return portfolio.state_from_ledger(float(s.risk.get("capital", 1_000_000))).as_dict()
+
+
+# --------------------------------------------------------------------------
+# operations / audit / artefacts
+# --------------------------------------------------------------------------
+
+def gateway_audit(tail: int = 100) -> list[dict]:
+    p = AUDIT_DIR / "audit.jsonl"
+    if not p.exists():
+        return []
+    lines = [ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    out = []
+    for ln in lines[-tail:]:
+        try:
+            out.append(json.loads(ln))
+        except Exception:
+            continue
+    return out
+
+
+def reports_list() -> list[dict]:
+    d = DATA_DIR / "reports"
+    if not d.exists():
+        return []
+    return [
+        {"name": p.name, "path": str(p), "size": p.stat().st_size,
+         "modified": p.stat().st_mtime}
+        for p in sorted(d.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True)
+    ]
+
+
+def receipts_list() -> list[dict]:
+    d = DATA_DIR / "receipts"
+    if not d.exists():
+        return []
+    out = []
+    for p in sorted(d.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+        try:
+            rec = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        out.append({
+            "receipt_id": rec.get("receipt_id"), "ts": rec.get("ts"),
+            "symbol": rec.get("symbol"), "direction": rec.get("direction"),
+            "composite": rec.get("composite"), "decision_score": rec.get("decision_score"),
+            "rationale": rec.get("rationale"), "path": str(p.with_suffix(".txt")),
+        })
+    return out
+
+
+# --------------------------------------------------------------------------
+# live paper trading
+# --------------------------------------------------------------------------
+
+def paper_summary() -> dict:
+    s = _load_settings()
+    from ..core import paper
+    cfg = paper.PaperConfig.from_settings(s)
+    return paper.summary(float(s.risk.get("capital", 1_000_000)), cfg.cost_sell_pct)
+
+
+def paper_positions(status: str = "OPEN") -> list[dict]:
+    from ..core import paper
+    return paper.positions(status=status)
+
+
+def paper_replay(symbol: str) -> dict:
+    s = _load_settings()
+    from ..core import paper
+    limits = _limits(s)
+    df = _symbol_df(symbol, s, s.backtest.get("period", "3y"))
+    return paper.replay(symbol.upper(), df, limits, paper.PaperConfig.from_settings(s))
+
+
+def paper_sync() -> dict:
+    """One live pass over the watchlist. Paper only — no order is placed."""
+    s = _load_settings()
+    from ..core import paper
+    limits = _limits(s)
+    cfg = paper.PaperConfig.from_settings(s)
+    tr = paper.PaperTracker(limits, cfg)
+    out = []
+    for sym in s.watchlist:
+        try:
+            df = _symbol_df(sym, s)
+        except Exception as e:
+            out.append({"symbol": sym, "error": f"{type(e).__name__}: {e}"})
+            continue
+        out.append(tr.sync(sym, df))
+    return {"actions": out, "summary": paper.summary(limits.capital, cfg.cost_sell_pct)}
+
+
+def paper_close(position_id: int, price: float, reason: str = "manual") -> dict:
+    s = _load_settings()
+    from ..core import paper
+    tr = paper.PaperTracker(_limits(s), paper.PaperConfig.from_settings(s))
+    return tr.close(position_id, price, reason)
+
+
+def health() -> dict:
+    s = _load_settings()
+    gw = None
+    probe = {"ok": False}
+    try:
+        from ..endpoints.gateway import AIGateway, GatewayConfig
+        from ..endpoints.llm import OmniRouteClient
+        client = OmniRouteClient.from_config(s.router)
+        gw = AIGateway(client, config=GatewayConfig())
+        probe = gw.probe()
+    except Exception as e:
+        probe = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    return {
+        "status": "ok" if probe.get("ok") else "degraded",
+        "router": probe,
+        "watchlist": len(s.watchlist),
+        "lessons": len(learning.checklist()),
+        "receipts": _count_dir(DATA_DIR / "receipts"),
+        "gateway_calls": _count_lines(AUDIT_DIR / "audit.jsonl"),
+    }

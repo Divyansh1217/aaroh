@@ -1,0 +1,257 @@
+# Sentinel — Autonomous Financial Intelligence System
+# Paper research only. Nothing here places a real order.
+
+market:
+  exchange: NSE            # NSE | BSE | NYSE | NASDAQ
+  suffix: .NS              # Yahoo Finance suffix for the exchange
+  currency: INR
+  period: 1y
+  interval: 1d
+
+watchlist:
+  - RELIANCE.NS
+  - TCS.NS
+  - HDFCBANK.NS
+  - INFY.NS
+  - ITC.NS
+  - MARUTI.NS
+  - ADANIENT.NS
+  - SBIN.NS
+
+risk:
+  capital: 1000000          # paper capital in INR
+  risk_per_trade_pct: 1.0   # risk 1% of capital per trade
+  max_position_pct: 25.0    # never more than 25% of capital in one name
+  atr_stop_mult: 1.5        # 1.5x ATR. Widening to 2.5x was tested and
+                           # made the result worse, not better.
+  reward_risk: 2.0          # target = 2R
+  max_ann_vol_pct: 80.0     # reject theses above this volatility
+
+# OmniRoute: one OpenAI-compatible endpoint, many upstreams.
+# Each agent task maps to a routing combo; the router scores the request and
+# picks the concrete model it judges best for that task, then fails over
+# across the models in that combo.
+#
+# `sentinel-free` is a custom combo created in the OmniRoute dashboard
+# (Combos > New) whose nodes are the four OpenRouter models that serve
+# completions without paid credit:
+#   openrouter/google/gemma-4-31b-it:free
+#   openrouter/google/gemma-4-26b-a4b-it:free
+#   openrouter/baidu/ernie-5.5-flash-preview:free
+#   openrouter/particle-ai/particle-1:free
+# Add a paid model to the combo (or point a task at `auto/best-reasoning`)
+# once the OpenRouter account has credit and the router will prefer it.
+router:
+  base_url: http://localhost:20128/v1
+  api_key_env: OMNIROUTE_API_KEY
+  default_model: sentinel-free
+  timeout: 120
+  # Groq's free tier allows 1000 output tokens/minute. The loop paces itself
+  # to stay under this; raise it if the provider is upgraded.
+  otpm_budget: 900
+  tasks:
+    research: sentinel-free
+    fundamental: sentinel-free
+    technical: sentinel-free
+    contrarian: sentinel-free
+    risk: sentinel-free
+    verifier: sentinel-free
+    synthesis: sentinel-free
+    screening: sentinel-free
+
+reasoning:
+  max_iterations: 3
+  improvement_threshold: 0.05
+
+# AI gateway — every model call goes through it.
+gateway:
+  requests_per_minute: 20      # gateway-level cap, on top of the provider's token budget
+  block_profanity: false       # flag profanity rather than block (analysts swear)
+  cache_ttl_seconds: 0         # 0 = no prompt cache (a stale thesis is a wrong thesis)
+
+# Alerts — leave empty to disable.
+alerts: {}
+# alerts:
+#   webhook: https://example.com/hook
+
+backtest:
+  period: 3y
+  cost_buy_pct: 0.1366         # STT + exchange + SEBI + GST + stamp, buy side
+  cost_sell_pct: 0.1246        # STT + exchange + SEBI + GST + stamp, sell side
+  slippage_pct: 0.10
+  horizon: 20                # bars before a time exit. Tested 40 and 60:
+  # Entry refusal layer. These are declines, not predictions.
+  require_flow_accumulation: true
+  require_trending: true
+
+universes:
+  nifty50:
+    - RELIANCE.NS
+    - TCS.NS
+    - HDFCBANK.NS
+    - INFY.NS
+    - ICICIBANK.NS
+    - SBIN.NS
+    - BHARTIARTL.NS
+    - ITC.NS
+    - LT.NS
+    - HINDUNILVR.NS
+    - BAJFINANCE.NS
+    - MARUTI.NS
+    - SUNPHARMA.NS
+    - KOTAKBANK.NS
+    - AXISBANK.NS
+    - DMART.NS
+    - TITAN.NS
+    - ULTRACEMCO.NS
+    - NTPC.NS
+    - TATAMOTORS.NS
+    - ADANIENT.NS
+    - ADANIPORTS.NS
+    - POWERGRID.NS
+    - TATASTEEL.NS
+    - JSWSTEEL.NS
+    - HINDALCO.NS
+    - ONGC.NS
+    - COALINDIA.NS
+    - IOC.NS
+    - BPCL.NS
+    - GAIL.NS
+    - WIPRO.NS
+    - TECHM.NS
+    - HCLTECH.NS
+    - M&M.NS
+    - SIEMENS.NS
+    - DLF.NS
+    - BANKBARODA.NS
+    - CANBK.NS
+    - PNB.NS
+    - FEDERALBNK.NS
+    - GODREJCP.NS
+    - COLPAL.NS
+    - NESTLEIND.NS
+    - BRITANNIA.NS
+    - PIDILITE.NS
+    - SHREECEM.NS
+    - GRASIM.NS
+    - ASIANPAINT.NS
+    - BERGEPAINT.NS
+    - TATAPOWER.NS
+    - NHPC.NS
+    - VEDL.NS
+    - HAL.NS
+    - BEL.NS
+    - COCHINSHIP.NS
+    - DRREDDY.NS
+    - CIPLA.NS
+    - DIVISLAB.NS
+    - APOLLOHOSP.NS
+    - HEROMOTOCO.NS
+    - EICHERMOT.NS
+    - BAJAJAUTO.NS
+    - TATACONSUM.NS
+
+  # Broad universe: large + mid + small + ETFs. The 8-name watchlist was the
+  # binding constraint on every cross-sectional test, not the method.
+  broad:
+    # --- mid cap ---
+    - AMBUJACEM.NS
+    - ASHOKLEY.NS
+    - ASTRAL.NS
+    - AUROPHARMA.NS
+    - BANDHANBNK.NS
+    - BATAINDIA.NS
+    - BHARATFORG.NS
+    - BOSCHLTD.NS
+    - CUMMINSIND.NS
+    - DABUR.NS
+    - EXIDEIND.NS
+    - GUJGASLTD.NS
+    - HAVELLS.NS
+    - HDFCAMC.NS
+    - HINDPETRO.NS
+    - ICICIGI.NS
+    - INDHOTEL.NS
+    - JINDALSTEL.NS
+    - LICHSGFIN.NS
+    - LUPIN.NS
+    - MARICO.NS
+    - MOTHERSON.NS
+    - MUTHOOTFIN.NS
+    - NATCOPHARM.NS
+    - OBEROIRLTY.NS
+    - PAGEIND.NS
+    - PEL.NS
+    - PFIZER.NS
+    - PIIND.NS
+    - POLYCAB.NS
+    - SRF.NS
+    - TORNTPHARM.NS
+    - TRENT.NS
+    - TVSMOTOR.NS
+    - UBL.NS
+    - UPL.NS
+    - VBL.NS
+    - VOLTAS.NS
+    - WHIRLPOOL.NS
+    - ZYDUSLIFE.NS
+    # --- small cap ---
+    - AARTIIND.NS
+    - ALKEM.NS
+    - APARIND.NS
+    - APOLLOHOSP.NS
+    - BERGEPAINT.NS
+    - CAMS.NS
+    - CHAMBLFERT.NS
+    - COROMANDEL.NS
+    - CRISIL.NS
+    - FORTIS.NS
+    - IEX.NS
+    - INDOCO.NS
+    - INTELLECT.NS
+    - JKCEMENT.NS
+    - KPIT.NS
+    - KPRMILL.NS
+    - LAURUSLABS.NS
+    - LODHA.NS
+    - MANAPPURAM.NS
+    - MEDPLUS.NS
+    - METROPOLIS.NS
+    - MFSL.NS
+    - MPHASIS.NS
+    - NAM-INDIA.NS
+    - OFSS.NS
+    - OIL.NS
+    - PERSISTENT.NS
+    - POLYMED.NS
+    - PRESTIGE.NS
+    - QUESS.NS
+    - RADICO.NS
+    - RITES.NS
+    - SOBHA.NS
+    - SOLARINDS.NS
+    - SUNTV.NS
+    - SYMPHONY.NS
+    - TATACOMM.NS
+    - TEJASNET.NS
+    - THERMAX.NS
+    - TIINDIA.NS
+    - TIMKEN.NS
+    - UNIONBANK.NS
+    - VGUARD.NS
+    - WOCKHARDT.NS
+    - ZEEL.NS
+    - ZENTEC.NS
+    # --- ETFs ---
+    - NIFTYBEES.NS
+    - BANKBEES.NS
+    - GOLDBEES.NS
+    - ITBEES.NS
+    - PSUBNKBEES.NS
+    - CPSEETF.NS
+    - JUNIORBEES.NS
+    - MIDCAP150BEES.NS
+    - NXT150BEES.NS
+    - SETFNIF50.NS
+    - LINCPENET.NS
+    - SHRIANG.NS

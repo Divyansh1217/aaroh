@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel — Trading Intelligence</title>
+<style>
+  :root{
+    --bg:#0b0e14; --card:#12161f; --card2:#171c28; --line:#232a38;
+    --fg:#e6e9ef; --muted:#8b93a5; --accent:#4f8cff; --good:#2fbf71; --bad:#e5534b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{padding:16px 22px;border-bottom:1px solid var(--line);display:flex;
+         gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;
+         background:rgba(11,14,20,.92);backdrop-filter:blur(8px);z-index:5}
+  h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.2px}
+  h1 span{color:var(--accent)}
+  .pill{font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);
+        color:var(--muted);background:var(--card)}
+  .pill.on{color:var(--good);border-color:#1f5c3c}
+  .pill.off{color:var(--bad);border-color:#5c2420}
+  .spacer{flex:1}
+  input[type=text]{background:var(--card);border:1px solid var(--line);color:var(--fg);
+        border-radius:8px;padding:7px 11px;font-size:13px;min-width:280px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 13px;
+         font-size:13px;cursor:pointer}
+  button.ghost{background:var(--card);border:1px solid var(--line);color:var(--fg)}
+  main{padding:20px 22px 60px;max-width:1280px;margin:0 auto}
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 16px}
+  .card h3{margin:0 0 10px;font-size:11px;text-transform:uppercase;letter-spacing:.9px;color:var(--muted);font-weight:600}
+  .kpi{font-size:25px;font-weight:600;letter-spacing:-.4px}
+  .kpi.good{color:var(--good)} .kpi.bad{color:var(--bad)} .kpi.mute{color:var(--muted)}
+  .sub{font-size:12px;color:var(--muted);margin-top:3px}
+  .wide{grid-column:1/-1}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+  tr:last-child td{border-bottom:0}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--card2);border:1px solid var(--line)}
+  .tag.buy{color:var(--good);border-color:#1f5c3c}
+  .tag.sell{color:var(--bad);border-color:#5c2420}
+  .tag.neutral{color:var(--muted)}
+  .bar{height:6px;border-radius:4px;background:var(--card2);overflow:hidden;margin-top:6px}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .empty{color:var(--muted);font-size:13px;padding:14px 0}
+  .err{color:var(--bad);font-size:13px}
+  details{margin-top:6px}
+  summary{cursor:pointer;color:var(--muted);font-size:12px}
+  pre{background:var(--card2);border:1px solid var(--line);border-radius:8px;
+      padding:10px;overflow:auto;font-size:11.5px;max-height:280px;margin:8px 0 0}
+  .setup{max-width:640px;margin:80px auto;text-align:center}
+  .setup code{background:var(--card2);padding:2px 6px;border-radius:5px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sentinel <span>/</span> trading intelligence</h1>
+  <span id="conn" class="pill off">disconnected</span>
+  <span id="mode" class="pill">—</span>
+  <div class="spacer"></div>
+  <input id="api" type="text" placeholder="API base, e.g. https://sentinel-api.onrender.com"
+         value="" aria-label="API base URL">
+  <button class="ghost" id="save">Save</button>
+  <button id="refresh">Refresh</button>
+</header>
+
+<main id="root">
+  <div class="setup">
+    <h2>Point this dashboard at your API</h2>
+    <p>Paste the Render URL of <code>sentinel-api</code> in the box above and press <strong>Save</strong>.</p>
+    <p class="sub">It is stored in this browser only — nothing is sent anywhere else.</p>
+  </div>
+</main>
+
+<script>
+const $ = (s, r=document) => r.querySelector(s);
+const root = $('#root');
+let API = localStorage.getItem('sentinel.api') || '';
+$('#api').value = API;
+
+const fmt = (n, d=2) => (n===null||n===undefined) ? '—' : Number(n).toLocaleString('en-IN',{maximumFractionDigits:d});
+const pct = (n, d=2) => (n===null||n===undefined) ? '—' : `${Number(n)>=0?'+':''}${Number(n).toFixed(d)}%`;
+const cls = n => (n===null||n===undefined) ? 'mute' : (n>0?'good':n<0?'bad':'mute');
+
+async function get(path){
+  const r = await fetch(API + path, {headers:{'accept':'application/json'}});
+  if(!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+
+function card(title, body){ return `<div class="card"><h3>${title}</h3>${body}</div>`; }
+function kpi(label, value, sub=''){ return card(label, `<div class="kpi">${value}</div><div class="sub">${sub}</div>`); }
+
+function table(cols, rows){
+  if(!rows.length) return '<div class="empty">Nothing yet.</div>';
+  const head = cols.map(c=>`<th class="${c.num?'num':''}">${c.label}</th>`).join('');
+  const body = rows.map(r=>`<tr>${cols.map(c=>
+     `<td class="${c.num?'num':''}">${c.fmt?c.fmt(r):r[c.key]}</td>`).join('')}</tr>`).join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+async function load(){
+  if(!API){ root.innerHTML = `<div class="setup"><h2>Point this dashboard at your API</h2>
+    <p>Paste the Render URL of <code>sentinel-api</code> above and press <strong>Save</strong>.</p></div>`; return; }
+  try{
+    const [health, overview, paper, positions, decisions, stats] = await Promise.all([
+      get('/api/health'), get('/api/overview'), get('/api/paper'),
+      get('/api/paper/positions'), get('/api/decisions'), get('/api/stats'),
+    ]);
+    render({health, overview, paper, positions, decisions, stats});
+    const c = $('#conn'); c.className = 'pill on'; c.textContent = 'connected';
+    const m = $('#mode'); m.textContent = health?.mode || health?.backend || '';
+  }catch(e){
+    const c = $('#conn'); c.className = 'pill off'; c.textContent = 'unreachable';
+    root.innerHTML = `<div class="setup"><h2 class="err">Cannot reach ${API}</h2>
+      <p class="sub">${e.message}</p>
+      <p class="sub">Check the URL, and that the Render service is awake (the free tier sleeps).</p></div>`;
+  }
+}
+
+function render(d){
+  const ov = d.overview || {};
+  const p  = d.paper || {};
+  const s  = d.stats || {};
+
+  const kpis = [
+    kpi('Paper P&L', pct(p.profit_pct), `${fmt(p.total_pnl,0)} rupees`),
+    kpi('Realised', pct(null), fmt(p.realised_pnl,0)),
+    kpi('Win rate', p.win_rate==null?'—':p.win_rate+'%', `${p.wins||0} won / ${p.losses||0} lost`),
+    kpi('Profit factor', p.profit_factor ?? '—', `${p.closed_trades||0} closed trades`),
+    kpi('Open positions', p.open_positions ?? 0, `capital ${fmt(p.capital,0)}`),
+    kpi('Decisions', (d.decisions||[]).length, `lessons ${(d.lessons||s.lessons||0)}`),
+    kpi('Max drawdown', pct(p.max_drawdown), 'paper equity curve'),
+    kpi('Gateway calls', s.gateway_calls ?? '—', 'audited'),
+  ];
+
+  const pos = (d.positions||[]).map(x=>({
+    symbol:x.symbol, dir:x.direction,
+    qty:fmt(x.qty,0), entry:fmt(x.entry_price), last:fmt(x.last_price),
+    pnl:fmt(x.unrealised_pnl ?? x.pnl_rupees,0),
+  }));
+
+  const dec = (d.decisions||[]).slice(0,25).map(x=>({
+    ts:(x.ts||'').slice(5,16).replace('T',' '),
+    symbol:x.symbol,
+    dir:`<span class="tag ${x.direction.toLowerCase()}">${x.direction}</span>`,
+    conf:fmt(x.confidence,2),
+    score:fmt(x.composite,2),
+    status:x.status,
+  }));
+
+  root.innerHTML = `
+    <div class="grid">${kpis.join('')}</div>
+    <div class="grid">
+      <div class="card wide"><h3>Open paper positions</h3>
+        ${table([
+          {label:'Symbol',key:'symbol'},
+          {label:'Side',key:'dir'},
+          {label:'Qty',key:'qty',num:1},
+          {label:'Entry',key:'entry',num:1},
+          {label:'Last',key:'last',num:1},
+          {label:'P&L ₹',key:'pnl',num:1},
+        ], pos)}
+      </div>
+      <div class="card wide"><h3>Recent decisions</h3>
+        ${table([
+          {label:'When',key:'ts'},
+          {label:'Symbol',key:'symbol'},
+          {label:'Side',key:'dir'},
+          {label:'Conf',key:'conf',num:1},
+          {label:'Score',key:'score',num:1},
+          {label:'Status',key:'status'},
+        ], dec)}
+      </div>
+    </div>
+    <div class="card wide"><h3>Raw overview</h3>
+      <details><summary>expand</summary><pre>${JSON.stringify(ov,null,2)}</pre></details>
+    </div>`;
+}
+
+$('#save').onclick = () => { API = $('#api').value.trim().replace(/\/+$/,'');
+  localStorage.setItem('sentinel.api', API); load(); };
+$('#refresh').onclick = load;
+$('#api').addEventListener('keydown', e => { if(e.key==='Enter'){ $('#save').click(); }});
+load();
+</script>
+</body>
+</html>

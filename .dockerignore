@@ -1,0 +1,13 @@
+# never ship local state, secrets or caches into the image
+.env
+.env.*
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.git/
+tests/
+*.md
+!README.md
