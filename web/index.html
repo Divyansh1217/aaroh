@@ -834,9 +834,12 @@ $('#sync').onclick = async ()=>{
 };
 $('#rsym').addEventListener('keydown', e=>{ if(e.key==='Enter') research(e.target.value.trim()); });
 
-function stamp(){ return new Date().toLocaleString('en-IN',
-  {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true})
-  .replace(' ',' ').replace(/\s+/g,' '); }
+function stamp(){
+  const d = new Date();
+  let h = d.getHours(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12;
+  const m = String(d.getMinutes()).padStart(2,'0');
+  return `${String(d.getDate()).padStart(2,'0')} ${d.toLocaleString('en-IN',{month:'short'})}, ${String(h).padStart(2,'0')}:${m} ${ap}`;
+}
 setInterval(()=>{ $('#clock').innerHTML = 'as of <span class="num" style="color:var(--text-3)">' + stamp() + '</span>'; }, 1000);
 $('#clock').innerHTML = 'as of <span class="num" style="color:var(--text-3)">' + stamp() + '</span>';
 
@@ -846,7 +849,7 @@ async function boot(){
     const h = await api('/api/health');
     const ok = h.status==='ok';
     c.className = 'pill ' + (ok ? 'ok' : 'warn');
-    c.innerHTML = '<span class="dot"></span>' + (ok ? 'live' : 'deterministic only · ai offline');
+    c.innerHTML = '<span class="dot"></span>' + (ok ? 'live' : 'ai offline · rules only');
     await switchTab(state.tab);
   }catch(e){
     c.className='pill bad'; c.innerHTML='<span class="dot"></span>unreachable';
