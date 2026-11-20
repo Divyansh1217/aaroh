@@ -95,13 +95,23 @@ main{min-width:0; display:flex; flex-direction:column; min-height:100vh}
 .btn{
   font-family:inherit; font-size:12.5px; font-weight:510; color:var(--text-2);
   background:rgba(255,255,255,.04); border:1px solid var(--line-2); border-radius:var(--r-s);
-  padding:7px 13px; cursor:pointer; transition:background .12s, color .12s, border-color .12s;
+  padding:7px 13px; cursor:pointer; white-space:nowrap;
+  transition:background .12s, color .12s, border-color .12s;
 }
 .btn:hover{background:rgba(255,255,255,.07); color:var(--text); border-color:rgba(255,255,255,.14)}
 .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff}
 .btn.primary:hover{background:var(--accent-2); border-color:var(--accent-2); color:#fff}
 .btn.sm{padding:5px 10px; font-size:12px}
 .btn:disabled{opacity:.45; cursor:default}
+.cfgpanel{position:fixed; top:58px; right:24px; z-index:60; width:320px;
+  background:var(--surface); border:1px solid var(--line-2); border-radius:var(--r-m);
+  padding:16px; display:none; box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.cfgpanel.on{display:block}
+.cfgpanel label{display:block; font-size:10.5px; font-weight:510; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--text-4); margin-bottom:8px}
+.cfgpanel input{width:100%; min-width:0; margin-bottom:10px}
+.cfgpanel .row{display:flex; gap:8px}
+.cfgpanel .row .btn{flex:1}
 input[type=text]{
   font-family:inherit; font-size:12.5px; color:var(--text);
   background:rgba(255,255,255,.02); border:1px solid var(--line-2); border-radius:var(--r-s);
@@ -114,7 +124,10 @@ input[type=text]::placeholder{color:var(--text-4)}
 .tab{display:none} .tab.on{display:block}
 
 /* ---------- hero ---------- */
-.hero{padding:6px 0 22px; border-bottom:1px solid var(--line); margin-bottom:22px}
+.hero{padding:6px 0 22px; border-bottom:1px solid var(--line); margin-bottom:22px;
+  position:relative}
+.hero:before{content:''; position:absolute; inset:-40px -20px auto -20px; height:280px; pointer-events:none;
+  background:radial-gradient(60% 55% at 24% 0%,rgba(94,106,210,.13),transparent 70%)}
 .hero .eyebrow{font-size:10.5px; font-weight:510; letter-spacing:.14em; text-transform:uppercase;
   color:var(--text-4); margin-bottom:10px; display:flex; align-items:center; gap:10px}
 .hero .eyebrow .right{margin-left:auto; letter-spacing:.06em; text-transform:none; font-weight:400}
@@ -131,7 +144,8 @@ input[type=text]::placeholder{color:var(--text-4)}
 .stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(186px,1fr)); gap:1px;
   background:var(--line); border:1px solid var(--line); border-radius:var(--r-m); overflow:hidden;
   margin-bottom:22px}
-.stat{background:var(--panel); padding:16px 18px; position:relative}
+.stat{background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0) 62%),var(--panel);
+  padding:16px 18px; position:relative}
 .stat .k{font-size:10.5px; font-weight:510; letter-spacing:.1em; text-transform:uppercase;
   color:var(--text-4); margin-bottom:9px}
 .stat .v{font-size:21px; font-weight:510; letter-spacing:-.022em; color:var(--text);
@@ -282,8 +296,15 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
       <div class="spacer"></div>
       <button id="sync" class="btn sm" title="Run a live paper pass (no real orders)">↻ Sync paper</button>
       <button id="refresh" class="btn sm">Refresh</button>
-      <input id="api" type="text" placeholder="API base" aria-label="API base URL">
-      <button id="save" class="btn sm primary">Save</button>
+      <button id="cfg" class="btn sm" title="Connection settings">⚙</button>
+    </div>
+    <div class="cfgpanel" id="cfgPanel">
+      <label>API base</label>
+      <input id="api" type="text" placeholder="https://…" aria-label="API base URL">
+      <div class="row">
+        <button id="save" class="btn primary">Save</button>
+        <button id="cfgClose" class="btn">Close</button>
+      </div>
     </div>
 
     <div class="wrap">
@@ -783,8 +804,14 @@ function closeDrawer(){ $('#scrim').classList.remove('on'); $('#drawer').classLi
 $('#scrim').onclick = closeDrawer;
 document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeDrawer(); });
 
+const cfgPanel = $('#cfgPanel');
+$('#cfg').onclick = () => cfgPanel.classList.toggle('on');
+$('#cfgClose').onclick = () => cfgPanel.classList.remove('on');
+document.addEventListener('click', e=>{
+  if(!cfgPanel.contains(e.target) && e.target.id!=='cfg') cfgPanel.classList.remove('on');
+});
 $('#save').onclick = () => { API = $('#api').value.trim().replace(/\/+$/,'');
-  localStorage.setItem('sentinel.api', API); boot(); };
+  localStorage.setItem('sentinel.api', API); cfgPanel.classList.remove('on'); boot(); };
 $('#api').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#save').click(); });
 $('#refresh').onclick = ()=>switchTab(state.tab);
 $('#sync').onclick = async ()=>{
