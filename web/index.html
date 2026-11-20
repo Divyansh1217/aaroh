@@ -79,7 +79,7 @@
 <script>
 const $ = (s, r=document) => r.querySelector(s);
 const root = $('#root');
-let API = localStorage.getItem('sentinel.api') || '';
+let API = localStorage.getItem('sentinel.api') || 'https://sentinel-rl1x.onrender.com';
 $('#api').value = API;
 
 const fmt = (n, d=2) => (n===null||n===undefined) ? '—' : Number(n).toLocaleString('en-IN',{maximumFractionDigits:d});
