@@ -85,6 +85,36 @@ def test_sync_opens_on_buy_and_is_idempotent():
     assert len(paper.positions()) == 1
 
 
+def test_mark_to_market_refreshes_last_price(tmp_path, monkeypatch):
+    import pandas as pd
+    from sentinel.core import paper as pm
+
+    idx = pd.date_range(end=pd.Timestamp.today().normalize(), periods=35, freq="D")
+    df = pd.DataFrame({"open": 100.0, "high": 100.0, "low": 100.0,
+                       "close": 100.0, "volume": 1e6}, index=idx)
+    df.loc[df.index[-1], "close"] = 111.0
+
+    class _MD:
+        @staticmethod
+        def history(*a, **k):
+            return [{"date": d.isoformat(), "open": 100.0, "high": 100.0,
+                     "low": 100.0, "close": float(c), "volume": 1e6}
+                    for d, c in zip(idx, df["close"])]
+        @staticmethod
+        def to_frame(rows):
+            return pd.DataFrame(rows).set_index("date")
+
+    import sentinel.endpoints.market_data as md
+    monkeypatch.setattr(md, "history", _MD.history)
+    monkeypatch.setattr(md, "to_frame", _MD.to_frame)
+    tr = pm.PaperTracker(RiskLimits(), pm.PaperConfig())
+    tr.sync("MM.NS", _uptrend())
+    assert pm.positions()[0]["last_price"] != 111.0
+
+    assert pm.mark_to_market() == 1
+    assert pm.positions()[0]["last_price"] == 111.0
+
+
 def test_sync_skips_neutral():
     tr = paper.PaperTracker(RiskLimits(), paper.PaperConfig())
     r = tr.sync("CH.NS", _chop())

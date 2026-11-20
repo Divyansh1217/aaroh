@@ -447,14 +447,14 @@ def mark_to_market(symbols=None) -> int:
     Without this the book shows the entry price forever and every position reads
     as flat. Returns the number of positions updated.
     """
-    from . import market_data
+    from ..endpoints import market_data
     n = 0
     for r in _open_rows(status="OPEN"):
         if symbols and r["symbol"] not in symbols:
             continue
         try:
             df = market_data.to_frame(market_data.history(
-                r["symbol"], period="1mo", interval="1d"))
+                r["symbol"], period="3mo", interval="1d"))
             if df is None or not len(df):
                 continue
             px = round(float(df["close"].iloc[-1]), 2)
