@@ -308,12 +308,15 @@ def receipts_list() -> list[dict]:
 def paper_summary() -> dict:
     s = _load_settings()
     from ..core import paper
+    paper.mark_to_market()
     cfg = paper.PaperConfig.from_settings(s)
     return paper.summary(float(s.risk.get("capital", 1_000_000)), cfg.cost_sell_pct)
 
 
 def paper_positions(status: str = "OPEN") -> list[dict]:
     from ..core import paper
+    if status == "OPEN":
+        paper.mark_to_market()
     return paper.positions(status=status)
 
 

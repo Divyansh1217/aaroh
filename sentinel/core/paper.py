@@ -439,3 +439,29 @@ def replay(symbol: str, df: pd.DataFrame, limits: RiskLimits,
         "trade_list": trades,
         "last_trades": trades[-20:],
     }
+
+
+def mark_to_market(symbols=None) -> int:
+    """Refresh ``last_price`` on open positions from live market data.
+
+    Without this the book shows the entry price forever and every position reads
+    as flat. Returns the number of positions updated.
+    """
+    from . import market_data
+    n = 0
+    for r in _open_rows(status="OPEN"):
+        if symbols and r["symbol"] not in symbols:
+            continue
+        try:
+            df = market_data.to_frame(market_data.history(
+                r["symbol"], period="1mo", interval="1d"))
+            if df is None or not len(df):
+                continue
+            px = round(float(df["close"].iloc[-1]), 2)
+            with _connect() as c:
+                c.execute("UPDATE paper_positions SET last_price=? WHERE id=?", (px, r["id"]))
+            r["last_price"] = px
+            n += 1
+        except Exception:      # noqa: BLE001 — one bad symbol must not break the book
+            continue
+    return n
