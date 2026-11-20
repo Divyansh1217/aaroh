@@ -6,6 +6,8 @@ functions back the HTTP surface, the CLI and the tests.
 """
 from __future__ import annotations
 
+import datetime as dt
+
 import json
 from pathlib import Path
 
@@ -368,3 +370,67 @@ def health() -> dict:
         "receipts": _count_dir(DATA_DIR / "receipts"),
         "gateway_calls": _count_lines(AUDIT_DIR / "audit.jsonl"),
     }
+
+
+def symbol_history(symbol: str, period: str = "1y") -> dict:
+    """Daily OHLCV for charts. Cached upstream; capped to keep the payload sane."""
+    s = _load_settings()
+    df = _symbol_df(symbol, s, period)
+    if df is None or not len(df):
+        return {"symbol": symbol.upper(), "period": period, "bars": []}
+    df = df.tail(500)
+    bars = []
+    for ts, r in df.iterrows():
+        try:
+            bars.append({
+                "t": ts.strftime("%Y-%m-%d") if hasattr(ts, "strftime") else str(ts)[:10],
+                "o": round(float(r["open"]), 2), "h": round(float(r["high"]), 2),
+                "l": round(float(r["low"]), 2), "c": round(float(r["close"]), 2),
+                "v": int(float(r.get("volume") or 0)),
+            })
+        except Exception:      # noqa: BLE001 — one bad bar must not kill the series
+            continue
+    return {"symbol": symbol.upper(), "period": period, "bars": bars}
+
+
+def benchmark(period: str = "3y") -> list[dict]:
+    """Buy-and-hold the index — the comparison that decides everything."""
+    from ..core import benchmark as bm
+    return bm.run(period=period)
+
+
+def paper_equity() -> dict:
+    """Portfolio value over time: capital + realised, then marked to market.
+
+    A step curve of closed trades is the honest series here — we do not invent
+    daily marks we did not record.
+    """
+    from ..core import paper as _paper
+    s = _load_settings()
+    cfg = _paper.PaperConfig.from_settings(s)
+    closed = _paper.positions(status="CLOSED")
+    pts, cash = [], float(cfg.capital)
+    for r in sorted(closed, key=lambda x: x.get("exit_ts") or ""):
+        cash += float(r.get("pnl_rupees") or 0)
+        ts = (r.get("exit_ts") or "")[:10]
+        if ts:
+            pts.append({"t": ts, "v": round(cash, 2)})
+
+    open_rows = _paper.positions(status="OPEN")
+    unreal = 0.0
+    for r in open_rows:
+        try:
+            df = _symbol_df(r["symbol"], s)
+            last = float(df["close"].iloc[-1]) if df is not None and len(df) else float(r["entry_price"])
+        except Exception:      # noqa: BLE001 — fall back to the stored price
+            last = float(r.get("last_price") or r["entry_price"])
+        unreal += (last - float(r["entry_price"])) * float(r["qty"])
+        unreal -= last * float(r["qty"]) * cfg.cost_sell_pct / 100.0
+
+    today = dt.date.today().isoformat()
+    if pts:
+        pts[-1] = {"t": today, "v": round(pts[-1]["v"] + unreal, 2)}
+    elif open_rows:
+        pts.append({"t": today, "v": round(cash + unreal, 2)})
+    return {"capital": float(cfg.capital), "equity": pts,
+            "unrealised": round(unreal, 2), "open": len(open_rows)}

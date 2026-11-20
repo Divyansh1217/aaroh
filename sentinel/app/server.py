@@ -162,6 +162,22 @@ def symbol_receipt(symbol: str) -> dict:
     return api.symbol_receipt(symbol)
 
 
+@app.get("/api/symbols/{symbol}/history")
+def symbol_history(symbol: str, period: str = "1y") -> dict:
+    try:
+        return api.symbol_history(symbol, period)
+    except Exception as e:
+        raise HTTPException(502, f"history failed: {e}")
+
+
+@app.get("/api/benchmark")
+def benchmark(period: str = "3y") -> list[dict]:
+    try:
+        return api.benchmark(period)
+    except Exception as e:
+        raise HTTPException(502, f"benchmark failed: {e}")
+
+
 @app.get("/api/symbols/{symbol}/backtest")
 def symbol_backtest(symbol: str) -> dict:
     try:
@@ -323,6 +339,14 @@ def jobs(limit: int = 20) -> list[dict]:
 @app.get("/api/paper")
 def paper() -> dict:
     return api.paper_summary()
+
+
+@app.get("/api/paper/equity")
+def paper_equity() -> dict:
+    try:
+        return api.paper_equity()
+    except Exception as e:
+        raise HTTPException(502, f"equity failed: {e}")
 
 
 @app.get("/api/paper/positions")
