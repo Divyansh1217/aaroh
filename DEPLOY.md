@@ -30,31 +30,35 @@ are not uploaded.
 
 ## 1. Backend + Postgres
 
-### Option A — Railway (no sleeping, no 30-day database expiry)
+### Database — Neon (free, does not expire)
 
-1. Push the repo to GitHub.
-2. Railway → **New Project → Deploy from GitHub repo**.
-3. It reads `railway.json` and builds `Dockerfile`.
-4. **New → Database → PostgreSQL** in the same project.
-5. Add the `DATABASE_URL` variable to the service (Railway can reference the
-   DB's `DATABASE_URL` directly: `${{Postgres.DATABASE_URL}}`).
-6. Add `OMNIROUTE_API_KEY`.
+Already provisioned for this project:
 
-`railway.json` sets the health check on `/api/health` and restarts on failure.
+- project `sentinel` (`dawn-dream-11375627`), region `aws-us-east-2`
+- database `neondb`, role `neondb_owner`
 
-### Option B — Render (free, but the service sleeps)
+The connection string lives in `.env` as `DATABASE_URL` (gitignored).
+`render.yaml` no longer creates a Render Postgres — its free tier expires
+after 30 days, Neon's does not.
 
-1. Render Dashboard → **New → Blueprint**.
-2. Pick the repo; `render.yaml` creates `sentinel-api` + `sentinel-db`.
-3. Add `OMNIROUTE_API_KEY`.
+### Backend — Render (free, sleeps when idle)
 
-Free tier sleeps after inactivity — first request takes ~30 s. The free Postgres
-**expires after 30 days**, so plan to move to a paid plan or Neon.
+1. Render Dashboard → **New → Web Service** → pick this repo.
+2. Build command: `pip install -r requirements.txt`
+   Start command: `uvicorn sentinel.app.server:app --host 0.0.0.0 --port $PORT`
+3. Environment: paste `DATABASE_URL` from `.env`, and `OMNIROUTE_API_KEY`.
+
+Free tier spins down after 15 minutes idle and wakes in about a minute.
+
+### Alternative — Railway
+
+`railway.json` + `Dockerfile` are included. Railway's free plan is **$1 of
+usage credit a month** (~100 MB RAM-month) — not enough for an always-on
+service plus a database. Hobby is $5/mo. Use Render if the constraint is cost.
 
 ### Either way
 
-`Dockerfile` is the same image for both. `DATABASE_URL` unset → SQLite;
-set → Postgres. Nothing else changes.
+`DATABASE_URL` unset → SQLite; set → Postgres. Same code, same SQL.
 
 ### What changed in the code
 
@@ -89,12 +93,12 @@ The URL is stored in the browser's `localStorage` only.
 Locally the data is two SQLite files; in the cloud it is one Postgres database.
 `export` reads both, `import` writes to whatever the process is pointed at.
 
-```bash
-# on this machine — writes data/export/sentinel-export.json
-python run.py export
+Already done for this project — the local history (8 decisions, 4 paper
+positions) is in Neon. To refresh it later:
 
-# copy the file to the cloud box (scp / OneDrive / whatever), then:
-DATABASE_URL=postgresql://... python run.py import sentinel-export.json --clear
+```bash
+python run.py export
+DATABASE_URL=<neon url> python run.py import data/export/sentinel-export.json --clear
 ```
 
 Ids are preserved, so `outcomes.decision_id` still points at its decision. On
