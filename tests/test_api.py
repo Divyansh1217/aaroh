@@ -8,8 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient
 
-from sentinel.app import api, server
-from sentinel.core import ledger
+from aaroh.app import api, server
+from aaroh.core import ledger
 
 
 @pytest.fixture()
@@ -34,7 +34,7 @@ def test_health(client):
 def test_index(client):
     r = client.get("/")
     assert r.status_code == 200
-    assert r.json()["service"] == "sentinel-api"
+    assert r.json()["service"] == "aaroh-api"
 
 
 def test_config_is_not_secret(client):

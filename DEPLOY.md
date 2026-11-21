@@ -1,12 +1,12 @@
 # Deploy: Vercel + Render + Postgres
 
 Three pieces. Nothing about the local workflow changes — with `DATABASE_URL`
-unset, the app still uses `data/sentinel.db` and behaves exactly as before.
+unset, the app still uses `data/aaroh.db` and behaves exactly as before.
 
 ```
 web/index.html  ──►  Vercel          (static dashboard, free)
-sentinel/app/server.py ──► Render     (FastAPI, free tier)
-data/sentinel.db  ──►  Postgres       (Render managed, free tier)
+aaroh/app/server.py ──► Render     (FastAPI, free tier)
+data/aaroh.db  ──►  Postgres       (Render managed, free tier)
 ```
 
 ---
@@ -16,11 +16,11 @@ data/sentinel.db  ──►  Postgres       (Render managed, free tier)
 Render and Vercel both deploy from a repo.
 
 ```bash
-cd C:\Users\divya\OneDrive\Desktop\okk\sentinel
+cd C:\Users\divya\OneDrive\Desktop\okk\aaroh
 git init
 git add .
-git commit -m "sentinel: trading intelligence, paper only"
-gh repo create sentinel --private --source=. --push
+git commit -m "aaroh: trading intelligence, paper only"
+gh repo create aaroh --private --source=. --push
 ```
 
 `.gitignore` already excludes `.env` and `data/`, so keys and the local database
@@ -34,7 +34,7 @@ are not uploaded.
 
 Already provisioned for this project:
 
-- project `sentinel` (`dawn-dream-11375627`), region `aws-us-east-2`
+- project `aaroh` (`dawn-dream-11375627`), region `aws-us-east-2`
 - database `neondb`, role `neondb_owner`
 
 The connection string lives in `.env` as `DATABASE_URL` (gitignored).
@@ -45,7 +45,7 @@ after 30 days, Neon's does not.
 
 1. Render Dashboard → **New → Web Service** → pick this repo.
 2. Build command: `pip install -r requirements.txt`
-   Start command: `uvicorn sentinel.app.server:app --host 0.0.0.0 --port $PORT`
+   Start command: `uvicorn aaroh.app.server:app --host 0.0.0.0 --port $PORT`
 3. Environment: paste `DATABASE_URL` from `.env`, and `OMNIROUTE_API_KEY`.
 
 Free tier spins down after 15 minutes idle and wakes in about a minute.
@@ -62,7 +62,7 @@ service plus a database. Hobby is $5/mo. Use Render if the constraint is cost.
 
 ### What changed in the code
 
-`sentinel/core/db.py` is the seam. Same SQL, same call sites:
+`aaroh/core/db.py` is the seam. Same SQL, same call sites:
 
 ```python
 from . import db
@@ -98,7 +98,7 @@ positions) is in Neon. To refresh it later:
 
 ```bash
 python run.py export
-DATABASE_URL=<neon url> python run.py import data/export/sentinel-export.json --clear
+DATABASE_URL=<neon url> python run.py import data/export/aaroh-export.json --clear
 ```
 
 Ids are preserved, so `outcomes.decision_id` still points at its decision. On
@@ -113,9 +113,9 @@ paper positions instead of zeros.
 ## 4. Verify
 
 ```bash
-curl https://sentinel-api-<id>.onrender.com/api/health
-curl https://sentinel-api-<id>.onrender.com/api/overview
-curl https://sentinel-api-<id>.onrender.com/api/paper
+curl https://aaroh-api-<id>.onrender.com/api/health
+curl https://aaroh-api-<id>.onrender.com/api/overview
+curl https://aaroh-api-<id>.onrender.com/api/paper
 ```
 
 All three should return JSON. If `/api/health` says `degraded` with

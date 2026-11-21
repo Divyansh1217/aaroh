@@ -6,9 +6,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import paper
-from sentinel.core.signal import RiskLimits
-from sentinel.service import diagnose
+from aaroh.core import paper
+from aaroh.core.signal import RiskLimits
+from aaroh.service import diagnose
 
 
 def _uptrend(n=400, step=0.5, amp=2.0, period=40.0):

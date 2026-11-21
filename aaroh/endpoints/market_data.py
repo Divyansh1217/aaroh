@@ -1,4 +1,4 @@
-"""Market data for Sentinel.
+"""Market data for Aaroh.
 
 - OHLCV: Yahoo Finance chart API via ``curl_cffi`` (browser TLS impersonation;
   plain requests get HTTP 429). Cached on disk for a few minutes.

@@ -1,4 +1,4 @@
-"""Sentinel — Autonomous Financial Intelligence System.
+"""Aaroh — Autonomous Financial Intelligence System.
 
 A self-reasoning market research engine for the Indian equity market
 (NSE/BSE). The deterministic layer scores evidence; the reasoning layer

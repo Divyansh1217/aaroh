@@ -15,7 +15,7 @@ from .config import DATA_DIR
 from . import db as _db
 from .db import connect as _db_connect
 
-DB_PATH = DATA_DIR / "sentinel.db"
+DB_PATH = DATA_DIR / "aaroh.db"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS decisions (

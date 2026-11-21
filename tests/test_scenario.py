@@ -6,8 +6,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import scenario
-from sentinel.core.signal import RiskLimits
+from aaroh.core import scenario
+from aaroh.core.signal import RiskLimits
 
 
 def _df(dates, closes, volume=1_000_000.0):

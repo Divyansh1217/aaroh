@@ -3,10 +3,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from sentinel.core import signal
-from sentinel.service.agents import RuleBasedAgents
-from sentinel.service.loop import run_loop
-from sentinel.core.signal import RiskLimits, Thesis
+from aaroh.core import signal
+from aaroh.service.agents import RuleBasedAgents
+from aaroh.service.loop import run_loop
+from aaroh.core.signal import RiskLimits, Thesis
 
 
 def _frame(n=250, drift=0.001, vol=0.012, seed=0):

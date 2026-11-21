@@ -1,4 +1,4 @@
-"""Domain models for Sentinel.
+"""Domain models for Aaroh.
 
 ``models`` holds the dataclasses that cross layer boundaries: the thesis and
 its revisions, the agents' intermediate output, the data-quality and regime

@@ -5,9 +5,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import execution, sizing
-from sentinel.core.paper import PaperConfig
-from sentinel.core.signal import RiskLimits
+from aaroh.core import execution, sizing
+from aaroh.core.paper import PaperConfig
+from aaroh.core.signal import RiskLimits
 
 
 def _uptrend(n=500, step=0.5):
@@ -85,7 +85,7 @@ def test_gates_block_duplicate_symbol():
 
 # ---- walk-forward --------------------------------------------------------
 
-from sentinel.service import walkforward as wf
+from aaroh.service import walkforward as wf
 
 
 def test_walkforward_rejects_a_trailing_return_proxy():
@@ -128,7 +128,7 @@ def test_walkforward_block_results_are_reported():
 # ---- fundamentals --------------------------------------------------------
 
 def test_fundamental_score_is_bounded_and_explainable():
-    from sentinel.core import fundamental
+    from aaroh.core import fundamental
     fund = {"available": True,
             "sales_growth": {"TTM": 20.0, "3 Years": 5.0},
             "profit_growth": {"TTM": 30.0, "3 Years": 8.0},
@@ -145,7 +145,7 @@ def test_fundamental_score_is_bounded_and_explainable():
 
 
 def test_fundamental_score_handles_missing_data():
-    from sentinel.core import fundamental
+    from aaroh.core import fundamental
     assert fundamental.score({"available": False}).composite == 0.0
     assert fundamental.score({}).available is False
 
@@ -153,7 +153,7 @@ def test_fundamental_score_handles_missing_data():
 # ---- point-in-time fundamental IC ----------------------------------------
 
 def test_historical_score_uses_only_the_given_record():
-    from sentinel.service import fundamental_ic
+    from aaroh.service import fundamental_ic
     rec = {"sales": 1000.0, "sales_growth": 20.0, "net_profit": 150.0,
            "reserves": 5000.0, "borrowings": 500.0}
     prev = {"net_profit": 120.0}
@@ -165,14 +165,14 @@ def test_historical_score_uses_only_the_given_record():
 
 
 def test_historical_score_is_bounded_without_prices():
-    from sentinel.service import fundamental_ic
+    from aaroh.service import fundamental_ic
     rec = {"sales": 1000.0, "sales_growth": -5.0, "net_profit": 50.0}
     s = fundamental_ic.historical_score(rec, None, price=None, price_3y=None)
     assert -5 <= s["composite"] <= 5
 
 
 def test_point_in_time_run_reports_verdict():
-    from sentinel.service import fundamental_ic
+    from aaroh.service import fundamental_ic
     import pandas as pd
 
     dates = pd.date_range("2015-01-01", periods=500, freq="D")
@@ -199,7 +199,7 @@ def test_point_in_time_run_reports_verdict():
 
 
 def test_point_in_time_reports_insufficient_data():
-    from sentinel.service import fundamental_ic
+    from aaroh.service import fundamental_ic
     r = fundamental_ic.run([], lambda s: {"available": False}, lambda s: None)
     assert r["available"] is False
 
@@ -207,7 +207,7 @@ def test_point_in_time_reports_insufficient_data():
 # ---- ported from okk/mcp -------------------------------------------------
 
 def test_adx_measures_trend_strength_not_direction():
-    from sentinel.core import indicators as ind
+    from aaroh.core import indicators as ind
     n = 120
     idx = pd.date_range(end=pd.Timestamp.today().normalize(), periods=n, freq="D")
     up = [100.0 + i for i in range(n)]
@@ -219,7 +219,7 @@ def test_adx_measures_trend_strength_not_direction():
 
 
 def test_bollinger_bandwidth_contracting_and_expanding():
-    from sentinel.core import indicators as ind
+    from aaroh.core import indicators as ind
     idx = pd.date_range(end=pd.Timestamp.today().normalize(), periods=60, freq="D")
     flat = [100.0] * 30 + [100.0 + i * 2 for i in range(30)]
     bw = ind.bollinger_bandwidth(pd.Series(flat, index=idx))
@@ -227,7 +227,7 @@ def test_bollinger_bandwidth_contracting_and_expanding():
 
 
 def test_classifier_frame_matches_the_mcp_feature_list():
-    from sentinel.service import classifier
+    from aaroh.service import classifier
     assert len(classifier.FEATURES) == 18
     df = _uptrend(300)
     X = classifier.feature_frame(df)
@@ -236,7 +236,7 @@ def test_classifier_frame_matches_the_mcp_feature_list():
 
 
 def test_neutral_band_labels_put_quiet_days_in_hold():
-    from sentinel.service import classifier
+    from aaroh.service import classifier
     idx = pd.date_range(end=pd.Timestamp.today().normalize(), periods=40, freq="D")
     quiet = pd.Series([100.0 + (i % 2) * 0.1 for i in range(40)], index=idx)
     y = classifier.labels(quiet, horizon=5, band=0.015)
@@ -247,7 +247,7 @@ def test_neutral_band_labels_put_quiet_days_in_hold():
 
 
 def test_classifier_reports_no_directional_signal():
-    from sentinel.service import classifier
+    from aaroh.service import classifier
     df = _uptrend(400)
     r = classifier.evaluate(df, RiskLimits(), PaperConfig(), folds=3, embargo=3)
     assert r["available"] is True
@@ -256,7 +256,7 @@ def test_classifier_reports_no_directional_signal():
 
 
 def test_mcp_server_exposes_tools():
-    from sentinel.app.mcp_server import TOOL_NAMES, build_server
+    from aaroh.app.mcp_server import TOOL_NAMES, build_server
     assert len(TOOL_NAMES) >= 6
     assert build_server() is not None
 

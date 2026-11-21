@@ -181,13 +181,13 @@ def _deterministic_rationale(t: Thesis) -> str:
     """
     if t.direction == "NEUTRAL":
         head = (
-            f"Sentinel scores {t.symbol} {t.composite:+.1f} out of 5 — not enough "
+            f"Aaroh scores {t.symbol} {t.composite:+.1f} out of 5 — not enough "
             "evidence to take a side, so the default is to stay out."
         )
     elif t.direction == "BUY":
-        head = f"Sentinel scores {t.symbol} {t.composite:+.1f} out of 5, a buy setup."
+        head = f"Aaroh scores {t.symbol} {t.composite:+.1f} out of 5, a buy setup."
     else:
-        head = f"Sentinel scores {t.symbol} {t.composite:+.1f} out of 5, a sell/avoid setup."
+        head = f"Aaroh scores {t.symbol} {t.composite:+.1f} out of 5, a sell/avoid setup."
 
     plan = ""
     if t.entry and t.stop and t.qty:

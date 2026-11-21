@@ -1,4 +1,4 @@
-"""Sentinel command line interface.
+"""Aaroh command line interface.
 
   python run.py doctor                        router + data-source health check
   python run.py analyze RELIANCE.NS           deterministic thesis + receipt
@@ -28,20 +28,20 @@ import json
 import sys
 from pathlib import Path
 
-from sentinel.core import backtest as bt
-from sentinel.core import learning, ledger, paper, portfolio, quality, regime, signal
-from sentinel.core.config import Settings
-from sentinel.endpoints import alerts as alerts_mod
-from sentinel.endpoints import market_data
-from sentinel.endpoints.gateway import AIGateway, GatewayConfig
-from sentinel.endpoints.llm import OmniRouteClient
-from sentinel.models import build_receipt
-from sentinel.service import report as report_mod
-from sentinel.service import validation
-from sentinel.service.agents import make_agents
-from sentinel.service.analysis import analyse
-from sentinel.service.cache import PromptCache
-from sentinel.service.loop import run_loop
+from aaroh.core import backtest as bt
+from aaroh.core import learning, ledger, paper, portfolio, quality, regime, signal
+from aaroh.core.config import Settings
+from aaroh.endpoints import alerts as alerts_mod
+from aaroh.endpoints import market_data
+from aaroh.endpoints.gateway import AIGateway, GatewayConfig
+from aaroh.endpoints.llm import OmniRouteClient
+from aaroh.models import build_receipt
+from aaroh.service import report as report_mod
+from aaroh.service import validation
+from aaroh.service.agents import make_agents
+from aaroh.service.analysis import analyse
+from aaroh.service.cache import PromptCache
+from aaroh.service.loop import run_loop
 
 
 # --------------------------------------------------------------------------
@@ -113,7 +113,7 @@ def _print_warnings(warnings: list[str]) -> None:
 # --------------------------------------------------------------------------
 
 def cmd_doctor(args, s: Settings) -> int:
-    print("Sentinel doctor")
+    print("Aaroh doctor")
     print()
     print(f"  config        {s.market.get('exchange','?')} / {s.market.get('suffix','?')} / {s.market.get('currency','?')}")
     print(f"  watchlist     {len(s.watchlist)} symbols")
@@ -552,7 +552,7 @@ def cmd_news(args, s: Settings) -> int:
 
 
 def cmd_gateway_log(args, s: Settings) -> int:
-    from sentinel.endpoints.gateway import AUDIT_DIR
+    from aaroh.endpoints.gateway import AUDIT_DIR
 
     path = AUDIT_DIR / "audit.jsonl"
     if not path.exists():
@@ -581,11 +581,11 @@ def cmd_gateway_log(args, s: Settings) -> int:
 
 def cmd_paper(args, s: Settings) -> int:
     """Live paper trading: mark to market as the market prints. No orders."""
-    from sentinel.core import paper
+    from aaroh.core import paper
 
     limits = signal.RiskLimits.from_dict(s.risk)
     cfg = paper.PaperConfig.from_settings(s)
-    from sentinel.service import entry as entry_mod
+    from aaroh.service import entry as entry_mod
     entry_ok = entry_mod.from_config(s)
 
     tr = paper.PaperTracker(limits, cfg)
@@ -629,12 +629,12 @@ def cmd_paper(args, s: Settings) -> int:
 
 
 def cmd_paper_replay(args, s: Settings) -> int:
-    from sentinel.core import paper
+    from aaroh.core import paper
 
     limits = signal.RiskLimits.from_dict(s.risk)
     cfg = paper.PaperConfig.from_settings(s)
     symbols = [args.symbol] if args.symbol else s.watchlist
-    from sentinel.service import entry as entry_mod
+    from aaroh.service import entry as entry_mod
     entry_ok = entry_mod.from_config(s)
     gate_note = "flow accumulation + trending required" if entry_ok else "no entry refusal"
     print(f"\nlive-rules replay (stop checked before target, round trip "
@@ -663,8 +663,8 @@ def cmd_paper_replay(args, s: Settings) -> int:
 
 def cmd_flows(args, s: Settings) -> int:
     """Who is buying and selling: volume participation, news tone, FII/DII."""
-    from sentinel.core import flow_score
-    from sentinel.endpoints import flows as flows_ep
+    from aaroh.core import flow_score
+    from aaroh.endpoints import flows as flows_ep
 
     symbols = [args.symbol] if args.symbol else s.watchlist
     market = flows_ep.market_turnover()
@@ -703,8 +703,8 @@ def cmd_flows(args, s: Settings) -> int:
 
 def cmd_walkforward(args, s: Settings) -> int:
     """Embargoed walk-forward + the acceptance gate."""
-    from sentinel.service import walkforward
-    from sentinel.service import entry as entry_mod
+    from aaroh.service import walkforward
+    from aaroh.service import entry as entry_mod
 
     limits = signal.RiskLimits.from_dict(s.risk)
     cfg = paper.PaperConfig.from_settings(s)
@@ -743,8 +743,8 @@ def cmd_walkforward(args, s: Settings) -> int:
 
 def cmd_fundamentals(args, s: Settings) -> int:
     """Fundamental selection score + the honest cross-sectional check."""
-    from sentinel.core import fundamental
-    from sentinel.endpoints import fundamentals as F
+    from aaroh.core import fundamental
+    from aaroh.endpoints import fundamentals as F
 
     symbols = [args.symbol] if args.symbol else s.watchlist
     funds, rows = {}, []
@@ -794,8 +794,8 @@ def cmd_fundamentals(args, s: Settings) -> int:
 
 def cmd_fundamental_ic(args, s: Settings) -> int:
     """Point-in-time fundamental IC — the test that actually decides it."""
-    from sentinel.service import fundamental_ic
-    from sentinel.endpoints import fundamentals as fundamentals_mod
+    from aaroh.service import fundamental_ic
+    from aaroh.endpoints import fundamentals as fundamentals_mod
 
     if args.universe:
         symbols = list((s.universes or {}).get(args.universe) or [])
@@ -831,7 +831,7 @@ def cmd_fundamental_ic(args, s: Settings) -> int:
 
 def cmd_skip_analysis(args, s: Settings) -> int:
     """Which refusals would have been worth making?"""
-    from sentinel.service import skip_analysis
+    from aaroh.service import skip_analysis
 
     limits = signal.RiskLimits.from_dict(s.risk)
     cfg = paper.PaperConfig.from_settings(s)
@@ -867,7 +867,7 @@ def cmd_skip_analysis(args, s: Settings) -> int:
 
 def cmd_classify(args, s: Settings) -> int:
     """3-class neutral-band classifier, evaluated on an embargoed fold."""
-    from sentinel.service import classifier
+    from aaroh.service import classifier
 
     limits = signal.RiskLimits.from_dict(s.risk)
     cfg = paper.PaperConfig.from_settings(s)
@@ -900,27 +900,27 @@ def cmd_classify(args, s: Settings) -> int:
 
 
 def cmd_mcp(args, s: Settings) -> int:
-    """Expose sentinel's analysis as MCP tools."""
-    from sentinel.app.mcp_server import TOOL_NAMES
+    """Expose aaroh's analysis as MCP tools."""
+    from aaroh.app.mcp_server import TOOL_NAMES
 
-    print("\nSentinel MCP server — tools:")
+    print("\nAaroh MCP server — tools:")
     for t in TOOL_NAMES:
         print(f"  · {t}")
     print("\n  transport: stdio. point your MCP client at:")
-    print("    python -m sentinel.app.mcp_server\n")
+    print("    python -m aaroh.app.mcp_server\n")
     return 0
 
 
 def cmd_research(args, s: Settings) -> int:
     """Read the news and the data, then rule — like an analyst would."""
-    from sentinel.service import research
-    from sentinel.service.agents import make_agents
+    from aaroh.service import research
+    from aaroh.service.agents import make_agents
 
     agents = None
     if not args.no_model:
         try:
-            from sentinel.endpoints.gateway import AIGateway, GatewayConfig
-            from sentinel.endpoints.llm import OmniRouteClient
+            from aaroh.endpoints.gateway import AIGateway, GatewayConfig
+            from aaroh.endpoints.llm import OmniRouteClient
             client = OmniRouteClient.from_config(s.router)
             gw = AIGateway(client, config=GatewayConfig())
             agents = make_agents(gw) if gw.probe().get("ok") else None
@@ -946,7 +946,7 @@ def cmd_research(args, s: Settings) -> int:
 
 def cmd_benchmark(args, s: Settings) -> int:
     """Strategy vs doing nothing — the comparison that decides everything."""
-    from sentinel.core import benchmark
+    from aaroh.core import benchmark
 
     print(f"\nbuy-and-hold the index vs the agent   ({args.period})\n")
     rows = benchmark.run(period=args.period)
@@ -963,9 +963,9 @@ def cmd_benchmark(args, s: Settings) -> int:
               f"{str(b['return_1y_pct']):>7s}")
 
     if args.strategy:
-        from sentinel.core import paper
-        from sentinel.core.signal import RiskLimits
-        from sentinel.service import entry as entry_mod
+        from aaroh.core import paper
+        from aaroh.core.signal import RiskLimits
+        from aaroh.service import entry as entry_mod
         limits = signal.RiskLimits.from_dict(s.risk)
         cfg = paper.PaperConfig.from_settings(s)
         pred = entry_mod.from_config(s)
@@ -989,7 +989,7 @@ def cmd_benchmark(args, s: Settings) -> int:
 
 def cmd_export(args, s: Settings) -> int:
     """Dump every local table to one JSON file (cloud-ready)."""
-    from sentinel.core import sync
+    from aaroh.core import sync
     dest = sync.export_all(args.out)
     print(f"\nexported to {dest}")
     for t, n in sorted(sync.stats().items()):
@@ -1000,7 +1000,7 @@ def cmd_export(args, s: Settings) -> int:
 
 def cmd_import(args, s: Settings) -> int:
     """Load an export into whatever database this process points at."""
-    from sentinel.core import db, sync
+    from aaroh.core import db, sync
     if not Path(args.file).exists():
         print(f"no such file: {args.file}")
         return 2
@@ -1015,9 +1015,9 @@ def cmd_import(args, s: Settings) -> int:
 
 def cmd_scenario(args, s: Settings) -> int:
     """Run a point-in-time scenario over a historical window."""
-    from sentinel.core import scenario, signal
-    from sentinel.endpoints import market_data
-    from sentinel.service import entry as entry_mod
+    from aaroh.core import scenario, signal
+    from aaroh.endpoints import market_data
+    from aaroh.service import entry as entry_mod
 
     cfg = scenario.ScenarioConfig.from_settings(s)
     cfg.start, cfg.end = args.start, args.end
@@ -1063,7 +1063,7 @@ def cmd_scenario(args, s: Settings) -> int:
 
 def cmd_costs(args, s: Settings) -> int:
     """Itemised round-trip cost, and the same trade at 2x slippage."""
-    from sentinel.core import execution
+    from aaroh.core import execution
 
     notional = args.notional
     c = execution.DEFAULT
@@ -1090,7 +1090,7 @@ def cmd_costs(args, s: Settings) -> int:
 
 def cmd_diagnose(args, s: Settings) -> int:
     """Why are we winning or losing? IC, score composition, trade shape."""
-    from sentinel.service import diagnose
+    from aaroh.service import diagnose
 
     limits = signal.RiskLimits.from_dict(s.risk)
     cfg = paper.PaperConfig.from_settings(s)
@@ -1145,8 +1145,8 @@ def cmd_serve(args, s: Settings) -> int:
 
     host = args.host
     port = args.port
-    print(f"\nSentinel API → http://{host}:{port}   (docs at /docs)\n")
-    uvicorn.run("sentinel.app.server:app", host=host, port=port,
+    print(f"\nAaroh API → http://{host}:{port}   (docs at /docs)\n")
+    uvicorn.run("aaroh.app.server:app", host=host, port=port,
                 log_level="info", access_log=False)
     return 0
 
@@ -1154,7 +1154,7 @@ def cmd_serve(args, s: Settings) -> int:
 # --------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="run.py", description="Sentinel — autonomous financial intelligence")
+    p = argparse.ArgumentParser(prog="run.py", description="Aaroh — autonomous financial intelligence")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     d = sub.add_parser("doctor", help="router + data-source health check")
@@ -1252,7 +1252,7 @@ def main(argv: list[str] | None = None) -> int:
     cl.add_argument("symbol", nargs="?")
     cl.add_argument("--horizon", type=int, default=5)
     cl.add_argument("--band", type=float, default=0.015)
-    mc = sub.add_parser("mcp", help="list the MCP tools sentinel exposes")
+    mc = sub.add_parser("mcp", help="list the MCP tools aaroh exposes")
     sc = sub.add_parser("scenario",
                         help="point-in-time simulation over a historical window")
     sc.add_argument("--start", default=None)

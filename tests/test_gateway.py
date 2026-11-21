@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.endpoints.gateway import AIGateway, GatewayConfig, RateLimiter
+from aaroh.endpoints.gateway import AIGateway, GatewayConfig, RateLimiter
 
 
 def _gw(**kw):
@@ -55,7 +55,7 @@ def test_profanity_blocked_when_enabled():
 
 
 def test_audit_written(tmp_path, monkeypatch):
-    import sentinel.endpoints.gateway as gmod
+    import aaroh.endpoints.gateway as gmod
     monkeypatch.setattr(gmod, "AUDIT_DIR", tmp_path)
     gw = AIGateway(client=None, config=GatewayConfig(audit=True))
     gw._audit({"verdict": "ok", "task": "risk"})
@@ -66,7 +66,7 @@ def test_audit_written(tmp_path, monkeypatch):
 def test_rate_limiter_never_exceeds_limit(monkeypatch):
     rl = RateLimiter(requests_per_minute=2)
     sleeps = []
-    monkeypatch.setattr("sentinel.endpoints.gateway.time.sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr("aaroh.endpoints.gateway.time.sleep", lambda s: sleeps.append(s))
     for _ in range(4):
         rl.wait()
     assert len(sleeps) >= 1

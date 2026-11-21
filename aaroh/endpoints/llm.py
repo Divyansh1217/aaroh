@@ -2,7 +2,7 @@
 
 OmniRoute serves a single ``/v1`` endpoint and routes each request to the
 upstream model it scores as best for the task, failing over across providers.
-This client is deliberately thin: it maps a Sentinel *task* to an OmniRoute
+This client is deliberately thin: it maps a Aaroh *task* to an OmniRoute
 aggregate model id (``auto/best-reasoning``, ``auto/best-fast``, ...), sends
 the request, and parses the reply.
 

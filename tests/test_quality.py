@@ -5,8 +5,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import quality, regime
-from sentinel.models import QualityReport
+from aaroh.core import quality, regime
+from aaroh.models import QualityReport
 
 
 def _df(n=120, close=None, volume=None):

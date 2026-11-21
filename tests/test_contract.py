@@ -5,8 +5,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.schemas.contract import SCHEMAS, validate, schema_for
-from sentinel.core.signal import RiskLimits, Thesis, build_thesis, _deterministic_rationale
+from aaroh.schemas.contract import SCHEMAS, validate, schema_for
+from aaroh.core.signal import RiskLimits, Thesis, build_thesis, _deterministic_rationale
 
 
 def test_validate_coerces_and_returns_normalised():
@@ -77,7 +77,7 @@ def test_deterministic_rationale_neutral_mentions_staying_out():
 
 
 def test_apply_revision_prefers_llm_rationale():
-    from sentinel.core.signal import Revision, apply_revision
+    from aaroh.core.signal import Revision, apply_revision
 
     t = build_thesis("TEST.NS", _fake_df(), RiskLimits(), {})
     before = t.rationale
@@ -88,7 +88,7 @@ def test_apply_revision_prefers_llm_rationale():
 
 
 def test_apply_revision_keeps_rationale_when_revision_empty():
-    from sentinel.core.signal import Revision, apply_revision
+    from aaroh.core.signal import Revision, apply_revision
 
     t = build_thesis("TEST.NS", _fake_df(), RiskLimits(), {})
     out = apply_revision(t, Revision(direction="NEUTRAL"), RiskLimits())

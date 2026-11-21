@@ -6,8 +6,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import paper
-from sentinel.core.signal import RiskLimits
+from aaroh.core import paper
+from aaroh.core.signal import RiskLimits
 
 
 @pytest.fixture(autouse=True)
@@ -87,7 +87,7 @@ def test_sync_opens_on_buy_and_is_idempotent():
 
 def test_mark_to_market_refreshes_last_price(tmp_path, monkeypatch):
     import pandas as pd
-    from sentinel.core import paper as pm
+    from aaroh.core import paper as pm
 
     idx = pd.date_range(end=pd.Timestamp.today().normalize(), periods=35, freq="D")
     df = pd.DataFrame({"open": 100.0, "high": 100.0, "low": 100.0,
@@ -104,7 +104,7 @@ def test_mark_to_market_refreshes_last_price(tmp_path, monkeypatch):
         def to_frame(rows):
             return pd.DataFrame(rows).set_index("date")
 
-    import sentinel.endpoints.market_data as md
+    import aaroh.endpoints.market_data as md
     monkeypatch.setattr(md, "history", _MD.history)
     monkeypatch.setattr(md, "to_frame", _MD.to_frame)
     tr = pm.PaperTracker(RiskLimits(), pm.PaperConfig())
@@ -150,7 +150,7 @@ def test_summary_handles_empty():
 
 
 def test_sync_gate_blocks_non_trending(monkeypatch):
-    import sentinel.core.regime as reg
+    import aaroh.core.regime as reg
 
     class _R:
         kind = "range"

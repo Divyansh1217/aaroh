@@ -2,9 +2,9 @@
 import numpy as np
 import pandas as pd
 
-from sentinel.core import backtest as bt
-from sentinel.endpoints import market_data
-from sentinel.core.signal import RiskLimits
+from aaroh.core import backtest as bt
+from aaroh.endpoints import market_data
+from aaroh.core.signal import RiskLimits
 
 
 def _rows(n=600, drift=0.0005, vol=0.015, seed=1):

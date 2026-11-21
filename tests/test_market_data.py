@@ -1,7 +1,7 @@
 """Market-data tests with a stubbed transport (no network)."""
 import pandas as pd
 
-from sentinel.endpoints import market_data
+from aaroh.endpoints import market_data
 
 
 def _payload(n=40):

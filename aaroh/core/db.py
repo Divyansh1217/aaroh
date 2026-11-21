@@ -34,7 +34,7 @@ def is_postgres() -> bool:
 # SQLite accepts a URL as the filename, so a `postgres://` value must never be
 # handed to it by mistake.
 def sqlite_path() -> Path:
-    return DATA_DIR / "sentinel.db"
+    return DATA_DIR / "aaroh.db"
 
 
 class Row(dict):

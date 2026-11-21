@@ -5,10 +5,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import benchmark, paper
-from sentinel.core.paper import PaperConfig
-from sentinel.core.signal import RiskLimits
-from sentinel.service import exit_policy
+from aaroh.core import benchmark, paper
+from aaroh.core.paper import PaperConfig
+from aaroh.core.signal import RiskLimits
+from aaroh.service import exit_policy
 
 
 def _df(n=400, drift=0.0004, vol=0.012, seed=3):

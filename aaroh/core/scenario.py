@@ -9,7 +9,7 @@ the decision is never the price it gets.
 Nothing here sees the future. ``data_fn`` returns full history, but the engine
 only ever hands the thesis a frame truncated at the decision day.
 
-    from sentinel.core import scenario
+    from aaroh.core import scenario
     r = scenario.run(["RELIANCE.NS"], cfg, limits, entry_ok, data_fn)
 """
 from __future__ import annotations

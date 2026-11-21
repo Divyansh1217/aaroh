@@ -4,7 +4,7 @@ The frontend is a later conversation; this is the data surface it will eat.
 Every endpoint returns JSON and every long operation (reasoning, monitoring)
 runs as a background job you poll, so a slow model never holds a request open.
 
-Run it with ``python run.py serve`` (or ``uvicorn sentinel.app.server:app``).
+Run it with ``python run.py serve`` (or ``uvicorn aaroh.app.server:app``).
 """
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ def _run_job(job: Job, fn) -> None:
 # --------------------------------------------------------------------------
 
 app = FastAPI(
-    title="Sentinel API",
+    title="Aaroh API",
     description="Autonomous financial intelligence — backend data surface.",
     version="0.2.0",
 )
@@ -409,7 +409,7 @@ def job_detail(job_id: str) -> dict:
 @app.get("/")
 def index() -> dict:
     return {
-        "service": "sentinel-api",
+        "service": "aaroh-api",
         "docs": "/docs",
         "health": "/api/health",
         "openapi": "/openapi.json",

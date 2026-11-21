@@ -8,11 +8,11 @@ The difference is the evaluation. ``okk/mcp`` reports a cross-validated F1
 score, which is a statement about *fit* and says nothing about whether the
 signal makes money. This module:
 
-* features are built with sentinel's own indicator layer (same definitions,
+* features are built with aaroh's own indicator layer (same definitions,
   same NaN conventions);
 * the **last fold is embargoed** — it is never used for any choice, and only
   its trades are reported as out-of-sample;
-* the OOS result is charged sentinel's real 0.4612% round trip;
+* the OOS result is charged aaroh's real 0.4612% round trip;
 * the predicted BUY probability is correlated with the forward return, so a
   classifier that separates classes without predicting direction is caught.
 

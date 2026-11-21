@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from sentinel.core import signal
-from sentinel.core.signal import Revision, RiskLimits, Thesis
+from aaroh.core import signal
+from aaroh.core.signal import Revision, RiskLimits, Thesis
 
 
 def _frame(n=250, drift=0.001, vol=0.012, seed=0):

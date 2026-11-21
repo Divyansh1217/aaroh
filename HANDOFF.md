@@ -1,4 +1,4 @@
-# Sentinel — Handoff
+# Aaroh — Handoff
 
 *Autonomous financial intelligence for Indian equities. Paper only. Nothing here
 places a real order.*
@@ -31,7 +31,7 @@ that keeps you out of bad trades.
 
 ## 2. What was built
 
-Layered package at `sentinel/`:
+Layered package at `aaroh/`:
 
 ```
 app/        cli.py (17 commands) · server.py (FastAPI, 31 endpoints) · mcp_server.py (8 MCP tools)
@@ -187,7 +187,7 @@ Everything built so far fails it. That gate is the project's real output.
 ## 8. Getting started
 
 ```bash
-cd C:\Users\divya\OneDrive\Desktop\okk\sentinel
+cd C:\Users\divya\OneDrive\Desktop\okk\aaroh
 pip install -r requirements.txt
 python run.py doctor                 # health
 python run.py benchmark --strategy   # the honest scoreboard

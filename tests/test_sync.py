@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import db, sync
+from aaroh.core import db, sync
 
 
 @pytest.fixture(autouse=True)
@@ -14,12 +14,12 @@ def _sqlite(monkeypatch):
 
 
 def _seed(root: Path) -> None:
-    """Write a sentinel.db + paper.db pair into *root*."""
-    from sentinel.core import ledger, paper
-    for name, schema in (("sentinel.db", ledger._SCHEMA), ("paper.db", paper.SCHEMA)):
+    """Write a aaroh.db + paper.db pair into *root*."""
+    from aaroh.core import ledger, paper
+    for name, schema in (("aaroh.db", ledger._SCHEMA), ("paper.db", paper.SCHEMA)):
         with db.connect(root / name) as c:
             c.executescript(schema)
-    with db.connect(root / "sentinel.db") as c:
+    with db.connect(root / "aaroh.db") as c:
         c.execute("INSERT INTO decisions (ts,symbol,direction,confidence,composite,"
                   "entry,stop,target,qty,risk_rupees,thesis,indicators,reasoning,"
                   "evidence_score,backend,models) "

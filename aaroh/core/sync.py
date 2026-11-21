@@ -1,10 +1,10 @@
 """Move history between the local SQLite files and the cloud Postgres.
 
-Locally the data lives in two files (``sentinel.db`` and ``paper.db``). In the
+Locally the data lives in two files (``aaroh.db`` and ``paper.db``). In the
 cloud it is one Postgres database. Export therefore reads both, and import
 writes to whichever database the process is configured for.
 
-    python run.py export                 # -> data/export/sentinel-export.json
+    python run.py export                 # -> data/export/aaroh-export.json
     python run.py import <file>          # into DATABASE_URL, or local SQLite
 
 Ids are preserved so ``outcomes.decision_id`` keeps pointing at its decision.
@@ -25,11 +25,11 @@ VERSION = 1
 
 
 def export_all(dest: Path | str | None = None) -> Path:
-    dest = Path(dest) if dest else DATA_DIR / "export" / "sentinel-export.json"
+    dest = Path(dest) if dest else DATA_DIR / "export" / "aaroh-export.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     payload = {"version": VERSION, "tables": {}}
-    for path, tables in ((DATA_DIR / "sentinel.db", LEDGER_TABLES),
+    for path, tables in ((DATA_DIR / "aaroh.db", LEDGER_TABLES),
                          (DATA_DIR / "paper.db", PAPER_TABLES)):
         if not path.exists():
             payload["tables"].update({t: [] for t in tables})
@@ -85,7 +85,7 @@ def _resync_sequences(c, tables: list[str]) -> None:
 
 def stats() -> dict:
     out = {}
-    for path, tables in ((DATA_DIR / "sentinel.db", LEDGER_TABLES),
+    for path, tables in ((DATA_DIR / "aaroh.db", LEDGER_TABLES),
                          (DATA_DIR / "paper.db", PAPER_TABLES)):
         if not path.exists():
             out.update({t: 0 for t in tables})

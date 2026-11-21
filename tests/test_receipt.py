@@ -4,8 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import signal
-from sentinel.models import OrderReceipt, Position, PortfolioState, build_receipt
+from aaroh.core import signal
+from aaroh.models import OrderReceipt, Position, PortfolioState, build_receipt
 
 
 def _thesis():

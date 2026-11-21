@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from sentinel.core import indicators as ind
+from aaroh.core import indicators as ind
 
 
 def _s(vals):

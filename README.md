@@ -1,9 +1,9 @@
-# Sentinel — Autonomous Financial Intelligence System
+# Aaroh — Autonomous Financial Intelligence System
 
 A self-reasoning market research engine for the Indian equity market (NSE/BSE).
 **Paper research only. Nothing here places a real order.**
 
-Sentinel does not predict prices. It scores evidence on a bounded scale,
+Aaroh does not predict prices. It scores evidence on a bounded scale,
 attaches a risk-defined stop and position size, then runs a multi-agent
 reasoning loop that challenges the thesis, verifies the challenge against
 data, and revises — through an OpenAI-compatible model router that picks the
@@ -67,7 +67,7 @@ layer is never allowed to change the scoring rules.
 ## Setup
 
 ```bash
-cd "C:/Users/divya/OneDrive/Desktop/okk/sentinel"
+cd "C:/Users/divya/OneDrive/Desktop/okk/aaroh"
 pip install -r requirements.txt
 ```
 
@@ -79,7 +79,7 @@ cp .env.example .env   # then paste your OmniRoute client key
 
 ### OmniRoute
 
-Sentinel talks to OmniRoute as a single OpenAI-compatible provider. The router
+Aaroh talks to OmniRoute as a single OpenAI-compatible provider. The router
 scores each request and selects the concrete upstream model it judges best for
 that task, then fails over across providers.
 
@@ -116,7 +116,7 @@ order — the router tries them top to bottom and fails over:
 **1000 output tokens per minute** per model. A full `analyze --reason` run makes
 roughly 20 model calls, so it cannot fire them back-to-back: the provider
 answers `429`, the router cools the account, and the next call returns
-`503 all upstream accounts are inactive`. Sentinel therefore paces itself
+`503 all upstream accounts are inactive`. Aaroh therefore paces itself
 (`router.otpm_budget` in `config.yaml`, default 900) and retries on 429/5xx.
 A run takes a few minutes; that is the free tier, not a hang.
 
@@ -188,7 +188,7 @@ the process is still testable. It reports `backend: rule-based` instead of
 
 ### JSON contract
 
-Every agent call must return one specific object. `sentinel/contract.py` holds
+Every agent call must return one specific object. `aaroh/contract.py` holds
 the schema for each role — required fields, types and enums:
 
 | Role | Required fields |
@@ -512,15 +512,15 @@ then tested rather than trusted.
 
 **Taken:**
 * **ADX / +DI / −DI** (`core/indicators.py`) — trend *strength* independent of
-  direction. Sentinel had moving-average crossovers but no way to tell a real
+  direction. Aaroh had moving-average crossovers but no way to tell a real
   trend from a crossover in a choppy market. Now in the indicator block.
 * **Bollinger bandwidth, RSI-7, 10/20-day momentum** — the rest of the
   18-feature frame that was missing.
 * **The 3-class neutral-band target** (`service/classifier.py`) — BUY / HOLD /
   SELL over a 5-day horizon with a ±1.5% dead zone. The dead zone is the same
   idea as the refusal rule: most days you should do nothing.
-* **MCP exposure** (`app/mcp_server.py`) — sentinel's analysis as eight MCP
-  tools (`sentinel_analyze`, `sentinel_flows`, `sentinel_paper`, …). One source
+* **MCP exposure** (`app/mcp_server.py`) — aaroh's analysis as eight MCP
+  tools (`aaroh_analyze`, `aaroh_flows`, `aaroh_paper`, …). One source
   of truth, three surfaces: CLI, HTTP, MCP.
 
 **Deliberately not taken:** the trained `production_random_forest.pkl`. It is
@@ -696,7 +696,7 @@ Free sources are unofficial and rate-limited. The data layer sits behind
    invalidation level and a position size.
 2. **Risk first.** Size = (capital × risk%) / stop distance, capped at
    `max_position_pct`. ATR-based stops by default.
-3. **Log before you act.** Every decision is written to `data/sentinel.db`
+3. **Log before you act.** Every decision is written to `data/aaroh.db`
    before any simulated action.
 4. **Out-of-sample or it didn't happen.** Backtests report in-sample and
    out-of-sample separately, net of costs and slippage.
@@ -711,17 +711,17 @@ Free sources are unofficial and rate-limited. The data layer sits behind
 |---|---|
 | `run.py` | CLI |
 | `config.yaml` | market, watchlist, risk limits, router task→model map, backtest |
-| `sentinel/config.py` | settings loading, `.env` |
-| `sentinel/market_data.py` | Yahoo OHLCV, quote meta, Google News, caching |
-| `sentinel/indicators.py` | pure-pandas technical indicators |
-| `sentinel/signal.py` | scoring, thesis, position sizing, decision score |
-| `sentinel/agents.py` | LLM + rule-based agent backends |
-| `sentinel/loop.py` | self-reasoning iteration engine |
-| `sentinel/llm.py` | OmniRoute client, JSON extraction, health probe |
-| `sentinel/backtest.py` | walk-forward backtest with costs |
-| `sentinel/learning.py` | mistake library and feedback pass |
-| `sentinel/ledger.py` | SQLite decision/outcome/lesson/run log |
-| `sentinel/report.py` | markdown report |
+| `aaroh/config.py` | settings loading, `.env` |
+| `aaroh/market_data.py` | Yahoo OHLCV, quote meta, Google News, caching |
+| `aaroh/indicators.py` | pure-pandas technical indicators |
+| `aaroh/signal.py` | scoring, thesis, position sizing, decision score |
+| `aaroh/agents.py` | LLM + rule-based agent backends |
+| `aaroh/loop.py` | self-reasoning iteration engine |
+| `aaroh/llm.py` | OmniRoute client, JSON extraction, health probe |
+| `aaroh/backtest.py` | walk-forward backtest with costs |
+| `aaroh/learning.py` | mistake library and feedback pass |
+| `aaroh/ledger.py` | SQLite decision/outcome/lesson/run log |
+| `aaroh/report.py` | markdown report |
 | `tests/` | 36 tests, no network required |
 
 ---

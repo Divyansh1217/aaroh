@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sentinel — Trading Intelligence</title>
+<title>Aaroh — Trading Intelligence</title>
 <script src="./vendor/apexcharts.min.js"></script>
 <style>
 /* ============================================================
-   Sentinel — design system
+   Aaroh — design system
    Canvas: Linear (near-black, luminance-stepped surfaces)
    Colour: Revolut semantic fintech (teal gain / red loss)
    Type:   Inter Variable (cv01, ss03) + JetBrains Mono
@@ -283,7 +283,7 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
 <div class="app">
 
   <aside class="rail">
-    <div class="brand"><span class="mark"></span>Sentinel <em>paper</em></div>
+    <div class="brand"><span class="mark"></span>Aaroh <em>paper</em></div>
     <div>
       <div class="navlabel">Workspace</div>
       <nav id="nav">
@@ -470,7 +470,7 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
 <script>
 const $  = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
-let API = localStorage.getItem('sentinel.api') || 'https://sentinel-rl1x.onrender.com';
+let API = localStorage.getItem('aaroh.api') || 'https://aaroh-rl1x.onrender.com';
 $('#api').value = API;
 let state = { tab:'portfolio', charts:{}, loading:false };
 
@@ -585,7 +585,7 @@ function skeleton(){
 async function guard(fn, el){
   try { await fn(); }
   catch(e){
-    console.error('[sentinel]', e);
+    console.error('[aaroh]', e);
     (el || $('.wrap')).innerHTML = `<div class="panel"><div class="err">
       Could not load this view
       <span class="muted">${esc(e.message)}<br><br>Press Refresh to retry.</span></div></div>`;
@@ -955,7 +955,7 @@ async function loadScenario(){
 
   // equity vs index, both rebased to the same capital
   const eq = r.equity || [];
-  const series = [{name:'Sentinel', data: eq.map(p=>[new Date(p.t).getTime(), p.v])}];
+  const series = [{name:'Aaroh', data: eq.map(p=>[new Date(p.t).getTime(), p.v])}];
   if(idx && idx.curve && idx.curve.length){
     const step = Math.max(1, Math.floor(idx.curve.length / eq.length));
     series.push({name:'Nifty 50',
@@ -1014,7 +1014,7 @@ document.addEventListener('click', e=>{
   if(!cfgPanel.contains(e.target) && e.target.id!=='cfg') cfgPanel.classList.remove('on');
 });
 $('#save').onclick = () => { API = $('#api').value.trim().replace(/\/+$/,'');
-  localStorage.setItem('sentinel.api', API); cfgPanel.classList.remove('on'); boot(); };
+  localStorage.setItem('aaroh.api', API); cfgPanel.classList.remove('on'); boot(); };
 $('#api').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#save').click(); });
 $('#refresh').onclick = ()=>switchTab(state.tab);
 $('#sync').onclick = async ()=>{

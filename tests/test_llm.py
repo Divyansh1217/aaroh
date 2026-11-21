@@ -1,7 +1,7 @@
 """LLM-layer tests that need no router: parsing and error semantics."""
 import pytest
 
-from sentinel.endpoints.llm import LLMUnavailable, OmniRouteClient, extract_json
+from aaroh.endpoints.llm import LLMUnavailable, OmniRouteClient, extract_json
 
 
 def test_extract_bare_json():

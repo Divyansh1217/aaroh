@@ -5,9 +5,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import portfolio, signal
-from sentinel.core.config import Settings
-from sentinel.models import PortfolioState, Position, RiskLimits
+from aaroh.core import portfolio, signal
+from aaroh.core.config import Settings
+from aaroh.models import PortfolioState, Position, RiskLimits
 
 
 def _df(n=260):

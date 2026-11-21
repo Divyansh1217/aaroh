@@ -6,9 +6,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sentinel.core import flow_score
-from sentinel.core.signal import RiskLimits, build_thesis
-from sentinel.endpoints import flows
+from aaroh.core import flow_score
+from aaroh.core.signal import RiskLimits, build_thesis
+from aaroh.endpoints import flows
 
 
 def _df(n=120, rise=True, up_vol=True):

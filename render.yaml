@@ -5,18 +5,18 @@
 #   1. Push this repo to GitHub.
 #   2. Render Dashboard > New > Web Service > pick the repo.
 #   3. Build: pip install -r requirements.txt
-#      Start:  uvicorn sentinel.app.server:app --host 0.0.0.0 --port $PORT
+#      Start:  uvicorn aaroh.app.server:app --host 0.0.0.0 --port $PORT
 #   4. Add DATABASE_URL (from Neon) and OMNIROUTE_API_KEY.
 #
 # Locally nothing changes: with DATABASE_URL unset the app uses SQLite.
 services:
   - type: web
-    name: sentinel-api
+    name: aaroh-api
     runtime: python
     plan: free
     region: oregon
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn sentinel.app.server:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn aaroh.app.server:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION

@@ -1,4 +1,4 @@
-"""Configuration loading for Sentinel.
+"""Configuration loading for Aaroh.
 
 The ``router`` block is what makes model selection need-driven: each agent
 task maps to an OmniRoute combo id (``auto/best-reasoning``,
@@ -19,7 +19,7 @@ import yaml
 def _find_root() -> Path:
     """Locate the project root (the directory holding ``config.yaml``).
 
-    The package is nested (``<root>/sentinel/core/config.py``), so walking up
+    The package is nested (``<root>/aaroh/core/config.py``), so walking up
     beats hard-coding a number of ``parent`` hops.
     """
     here = Path(__file__).resolve()
