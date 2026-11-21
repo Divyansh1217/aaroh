@@ -961,6 +961,7 @@ async function loadScenario(){
     series.push({name:'Nifty 50',
       data: idx.curve.filter((_,i)=>i%step===0).map((v,i)=>[new Date(idx.dates[i*step]).getTime(), v])});
   }
+  $('#scChart').innerHTML = '';
   makeChart('scChart', {...base,
     chart:{...base.chart, type:'line', height:300},
     series,
