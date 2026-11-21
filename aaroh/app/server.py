@@ -130,6 +130,15 @@ def overview() -> dict:
     return api.overview()
 
 
+@app.get("/api/live")
+def live() -> dict:
+    """The agent's live reaction, with the rule that decided it."""
+    try:
+        return api.live()
+    except Exception as e:
+        raise HTTPException(502, f"live failed: {e}")
+
+
 @app.get("/api/watchlist")
 def watchlist() -> list[dict]:
     return api.watchlist_scan()

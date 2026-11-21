@@ -288,6 +288,7 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
       <div class="navlabel">Workspace</div>
       <nav id="nav">
         <button data-tab="portfolio" class="on"><span class="ic">◈</span>Portfolio</button>
+        <button data-tab="live"><span class="ic">●</span>Live</button>
         <button data-tab="watchlist"><span class="ic">◎</span>Watchlist</button>
         <button data-tab="scenario"><span class="ic">▶</span>Scenario</button>
         <button data-tab="decisions"><span class="ic">⇄</span>Decisions</button>
@@ -368,6 +369,20 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
           <header><h3>Buy-and-hold the index — the comparison that decides everything</h3>
             <span class="right">3 year</span></header>
           <div id="bench"></div>
+        </div>
+      </section>
+
+      <!-- ================= LIVE ================= -->
+      <section class="tab" id="tab-live">
+        <div class="panel">
+          <header><h3>Live reaction</h3>
+            <span class="right" id="liveAsOf">—</span></header>
+          <div style="padding:14px 18px 4px;font-size:12px;color:var(--text-3);line-height:1.6">
+            Every name, what it scored, and <b style="color:var(--text-2)">which rule declined it</b>.
+            Data is the latest available close — the market is closed on weekends.
+          </div>
+          <div class="stats" id="liveStats" style="margin-top:14px"></div>
+          <div id="liveTable"></div>
         </div>
       </section>
 
@@ -763,6 +778,48 @@ async function loadPortfolio(){
 }
 
 /* ---------- watchlist ---------- */
+async function loadLive(){
+  $('#liveTable').innerHTML = skeleton();
+  let d;
+  try{ d = await api('/api/live'); }
+  catch(e){ $('#liveTable').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+
+  $('#liveAsOf').textContent = d.as_of ? `as of ${d.as_of}` : '';
+  $('#liveStats').innerHTML = [
+    {k:'Would trade', v:d.acted, s:'of ' + d.rows.length + ' names'},
+    {k:'Declined', v:d.declined, s:'the gate refused these'},
+    {k:' acted', v:'', s:''},
+  ].slice(0,2).map(x=>`<div class="stat"><div class="k">${esc(x.k)}</div>
+    <div class="v">${x.v}</div><div class="s">${esc(x.s)}</div></div>`).join('') +
+    `<div class="stat"><div class="k">Data</div>
+     <div class="v" style="font-size:15px">${esc(d.as_of||'—')}</div>
+     <div class="s">latest available close</div></div>`;
+
+  const rows = d.rows || [];
+  $('#liveTable').innerHTML = rows.length ? `<table><thead><tr>
+    <th>Symbol</th><th class="num">Price</th><th class="num">Day</th><th class="num">Score</th>
+    <th>Read</th><th>Regime</th><th>Declined for</th></tr></thead>
+    <tbody>${rows.map(r=>{
+      if(r.error) return `<tr><td>${esc(sym(r.symbol))}</td>
+        <td colspan="6" style="color:var(--text-4)">${esc(r.error)}</td></tr>`;
+      const failed = r.declined_for || [];
+      const passes = (r.checks||[]).filter(c=>c.on && c.passed).length;
+      return `<tr data-sym="${esc(r.symbol)}" style="cursor:pointer">
+        <td><span class="sym">${esc(sym(r.symbol))}</span></td>
+        <td class="num">${inr(r.price)}</td>
+        <td class="num ${cls(r.change_pct)}">${pct(r.change_pct)}</td>
+        <td class="num">${num(r.composite,1)}</td>
+        <td><span class="tag ${esc((r.direction||'').toLowerCase())}">${esc(r.direction||'—')}</span></td>
+        <td style="font-size:12px;color:var(--text-3)">${esc(r.regime?.kind||'—')}</td>
+        <td>${failed.length
+            ? failed.map(f=>`<span class="tag" style="margin:0 4px 4px 0;border-color:rgba(226,59,74,.3);color:#e0566a;background:rgba(226,59,74,.08)">${esc(f)}</span>`).join('')
+            : '<span class="tag buy">would trade</span>'}</td>
+      </tr>`;
+    }).join('')}</tbody></table>`
+    : '<div class="empty">No live data.</div>';
+  $$('#liveTable tr[data-sym]').forEach(tr=>tr.onclick=()=>research(tr.dataset.sym));
+}
+
 async function loadWatchlist(){
   $('#wgrid').innerHTML = Array(6).fill('<div class="wcard"><div class="skel" style="height:11px;width:44%"></div>'+
     '<div class="skel" style="height:19px;width:66%;margin-top:12px"></div>'+
@@ -991,15 +1048,16 @@ async function loadScenario(){
     : '<div class="empty"><b>No trades</b>The gate declined every opportunity in this window.</div>';
 }
 
-const TITLES = {portfolio:'Portfolio', watchlist:'Watchlist', scenario:'Scenario',
+const TITLES = {portfolio:'Portfolio', live:'Live', watchlist:'Watchlist', scenario:'Scenario',
                 decisions:'Decisions', research:'Research', risk:'Risk'};
 function switchTab(name){
   state.tab = name;
   $$('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===name));
   $$('.tab').forEach(s=>s.classList.toggle('on', s.id==='tab-'+name));
   $('#title').textContent = TITLES[name] || name;
-  guard(({portfolio:loadPortfolio, watchlist:loadWatchlist, scenario:loadScenario,
-           decisions:loadDecisions, risk:loadRisk})[name] || (()=>Promise.resolve()));
+  guard(({portfolio:loadPortfolio, live:loadLive, watchlist:loadWatchlist,
+           scenario:loadScenario, decisions:loadDecisions, risk:loadRisk})[name]
+         || (()=>Promise.resolve()));
   if(name==='research' && researchSymbol) guard(loadResearch);
 }
 $$('#nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));

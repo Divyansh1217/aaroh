@@ -540,3 +540,72 @@ def scenario(start: str | None = None, end: str | None = None,
     out = sc_mod.run(cfg.symbols, cfg, limits, pred, data_fn, index_df=idx)
     _cache_set(key, out)
     return out
+
+
+def live() -> dict:
+    """The agent's reaction to the live market, rule by rule.
+
+    For every watchlist name: what it scores, what the gate checks, which check
+    failed, and whether it would act. This is the difference between "the agent
+    did nothing" and "the agent declined for these reasons".
+    """
+    from ..core import flow_score, regime, signal
+    from ..endpoints import flows as fe
+    from ..service import entry as entry_mod
+    s = _load_settings()
+    limits = _limits(s)
+    flags = s.backtest or {}
+    rows = []
+    for sym in (s.watchlist or []):
+        sym = sym.upper()
+        try:
+            df = _symbol_df(sym, s)
+            thesis = signal.build_thesis(sym, df, limits)
+        except Exception as e:      # noqa: BLE001 — one bad name must not kill the page
+            rows.append({"symbol": sym, "error": f"{type(e).__name__}: {e}"})
+            continue
+
+        rg = regime.classify(thesis.indicators)
+        try:
+            profile = fe.volume_profile(df)
+            flow = fe.assess_safe(profile)
+        except Exception:          # noqa: BLE001
+            profile, flow = None, None
+
+        checks = [
+            {"rule": "trending regime", "on": bool(flags.get("require_trending")),
+             "passed": rg.kind == "trending", "seen": rg.kind},
+            {"rule": "flow accumulation", "on": bool(flags.get("require_flow_accumulation")),
+             "passed": flow == "accumulation", "seen": flow or "unavailable"},
+            {"rule": "score threshold", "on": True,
+             "passed": thesis.direction == "BUY", "seen": f"{thesis.direction} {thesis.composite:+.1f}"},
+        ]
+        failed = [c["rule"] for c in checks if c["on"] and not c["passed"]]
+        last = float(df["close"].iloc[-1]) if df is not None and len(df) else None
+        prev = float(df["close"].iloc[-2]) if df is not None and len(df) > 1 else None
+        rows.append({
+            "symbol": sym,
+            "price": last,
+            "change_pct": round((last / prev - 1) * 100, 2) if last and prev else None,
+            "direction": thesis.direction,
+            "composite": thesis.composite,
+            "confidence": thesis.confidence,
+            "rsi14": thesis.indicators.get("rsi14"),
+            "vol_ratio": thesis.indicators.get("vol_ratio"),
+            "regime": rg.as_dict() if hasattr(rg, "as_dict") else {"kind": rg.kind},
+            "flow": flow,
+            "checks": checks,
+            "would_trade": not failed,
+            "declined_for": failed,
+            "plan": None if failed else {
+                "entry": last, "stop": thesis.stop, "target": thesis.target,
+                "qty": thesis.qty, "risk_rupees": thesis.risk_rupees,
+            },
+            "as_of": str(df.index[-1].date()) if df is not None and len(df) else None,
+        })
+    acted = [r for r in rows if r.get("would_trade")]
+    return {
+        "as_of": max((r.get("as_of") or "" for r in rows), default=None),
+        "acted": len(acted), "declined": len(rows) - len(acted),
+        "rows": rows,
+    }
