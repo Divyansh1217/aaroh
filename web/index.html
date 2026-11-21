@@ -485,7 +485,9 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
 <script>
 const $  = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
-let API = localStorage.getItem('aaroh.api') || 'https://aaroh-rl1x.onrender.com';
+// The Render hostname is an external object; it did not change with the rename.
+const API_DEFAULT = 'https://sentinel-rl1x.onrender.com';
+let API = localStorage.getItem('aaroh.api') || API_DEFAULT;
 $('#api').value = API;
 let state = { tab:'portfolio', charts:{}, loading:false };
 
@@ -1112,7 +1114,13 @@ async function boot(){
     await switchTab(state.tab);
   }catch(e){
     c.className='pill bad'; c.innerHTML='<span class="dot"></span>unreachable';
-    $('.wrap').innerHTML = `<div class="panel"><div class="err">
+    let box = document.getElementById('guard-error');
+    if(!box){
+      box = document.createElement('div');
+      box.id = 'guard-error';
+      $('.wrap').prepend(box);
+    }
+    box.innerHTML = `<div class="panel"><div class="err">
       Cannot reach ${esc(API)}
       <span class="muted">${esc(e.message)}<br><br>
       The free Render service sleeps after 15 minutes idle — give it about a minute,
