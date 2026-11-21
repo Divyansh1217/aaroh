@@ -87,3 +87,25 @@ def test_regime_range():
     r = regime.classify({"price": 100, "sma20": 99, "sma50": 101, "sma200": None,
                          "bb_upper": 120, "bb_lower": 80, "bb_mid": 100, "ann_vol_pct": 22})
     assert r.kind == "range"
+
+
+def test_regime_trusts_adx_over_bollinger_width():
+    """A strong trend with wide bands is a trend, not a range.
+
+    Regression: bandwidth is a volatility reading, and requiring a narrow band
+    to call a trend labelled a volatile uptrend (ADX 52) as "range" — which made
+    the gate refuse the whole watchlist for the wrong reason.
+    """
+    r = regime.classify({"price": 1200, "sma20": 1150, "sma50": 1100, "sma200": 1050,
+                         "bb_upper": 1320, "bb_lower": 1080, "bb_mid": 1200,
+                         "ann_vol_pct": 25, "adx": 52.0})
+    assert r.kind == "trending"
+    assert r.tradeable
+
+
+def test_regime_low_adx_is_range_even_when_averages_align():
+    """The mirror case: aligned averages but no trend behind them."""
+    r = regime.classify({"price": 1200, "sma20": 1150, "sma50": 1100, "sma200": 1050,
+                         "bb_upper": 1212, "bb_lower": 1188, "bb_mid": 1200,
+                         "ann_vol_pct": 25, "adx": 12.0})
+    assert r.kind == "range"

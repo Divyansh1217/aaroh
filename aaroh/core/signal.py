@@ -169,8 +169,11 @@ def _apply_risk(t: Thesis, limits: RiskLimits) -> None:
     max_qty = (limits.capital * limits.max_position_pct / 100) / entry if entry else 0
     qty = min(qty, max_qty)
     t.entry, t.stop, t.target = round(entry, 2), round(stop, 2), round(target, 2)
-    t.qty = round(qty, 0)
-    t.risk_rupees = round(qty * risk_amount, 2)
+    # Shares are whole and the cap is a ceiling: floor, never round. round() on
+    # 295.5 gives 296, which is over max_position_pct — the position the plan
+    # reports then violates the very limit it was sized against.
+    t.qty = int(qty)
+    t.risk_rupees = round(t.qty * risk_amount, 2)
 
 
 def _deterministic_rationale(t: Thesis) -> str:

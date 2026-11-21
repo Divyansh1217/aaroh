@@ -97,3 +97,29 @@ def test_apply_revision_drops_and_adds_points():
     assert "new bear" in out.contrarian
     assert "old bear" not in out.contrarian
     assert out.composite == pytest.approx(3.5)
+
+
+def test_position_never_exceeds_the_cap():
+    """Sizing must floor to whole shares; rounding up breaches max_position_pct.
+
+    Regression: round(295.5) -> 296 shares on an 846 rupee name is 25.04% of a
+    1,000,000 book, over the 25% limit the size was computed against.
+    """
+    import pandas as pd
+    from aaroh.core import signal
+
+    # A steady uptrend: price 846, ATR small enough that the risk-based size
+    # wants more shares than the cap allows.
+    n = 260
+    px = [100 + i * 0.5 for i in range(n)]
+    df = pd.DataFrame({
+        "open": px, "high": [p * 1.01 for p in px], "low": [p * 0.99 for p in px],
+        "close": px, "volume": [1_000_000] * n,
+    })
+    limits = RiskLimits(capital=1_000_000, risk_per_trade_pct=1.0,
+                        max_position_pct=25.0, atr_stop_mult=1.5, reward_risk=2.0)
+    t = signal.build_thesis("X.NS", df, limits)
+    assert t.qty == int(t.qty), "shares must be whole"
+    assert t.qty * t.entry <= limits.capital * limits.max_position_pct / 100 + 1e-6, (
+        f"{t.qty} shares at {t.entry} is over the {limits.max_position_pct}% cap"
+    )
