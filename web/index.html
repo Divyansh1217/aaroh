@@ -349,6 +349,16 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
           </div>
         </div>
         <div class="panel">
+          <header><h3>What the gate is watching</h3>
+            <span class="right"><a onclick="switchTab('watchlist')">all 8 →</a></span></header>
+          <div id="wlPreview"></div>
+        </div>
+        <div class="panel">
+          <header><h3>Recent decisions</h3>
+            <span class="right"><a onclick="switchTab('decisions')">all →</a></span></header>
+          <div id="decPreview"></div>
+        </div>
+        <div class="panel">
           <header><h3>Buy-and-hold the index — the comparison that decides everything</h3>
             <span class="right">3 year</span></header>
           <div id="bench"></div>
@@ -569,12 +579,30 @@ async function loadPortfolio(){
   const pl = value - cap;
 
   $('#heroValue').textContent = inr(value,0);
-  $('#heroSub').textContent = `${open} open · ${paper.closed_trades||0} closed`;
   $('#heroDelta').innerHTML =
     `<b class="${cls(pl)}">${pct(paper.profit_pct)}</b>
      <span class="${cls(pl)}">${inr(pl,0)}</span>
      <span style="color:var(--text-4)">· capital ${inr(cap,0)}</span>`;
-  equityChart(equity.equity||[], cap);
+
+  // The paper curve needs closed trades. Until there are any, show the index
+  // rebased to the same capital so the hero is a chart, not a void.
+  let pts = equity.equity || [], label = 'Portfolio value';
+  if(pts.length < 2){
+    try{
+      const n = await api('/api/symbols/%5ENSEI/history?period=1y');
+      const bars = n.bars || [];
+      if(bars.length > 2){
+        const base = bars[0].c;
+        pts = bars.map(b=>({t:b.t, v: cap * b.c / base}));
+        label = 'Nifty 50 rebased to capital · the paper book has no closed trades yet';
+      }
+    }catch(e){}
+  }
+  $('#heroSub').textContent = label;
+  equityChart(pts, cap);
+  $('#heroSub').innerHTML = `${open} open · ${paper.closed_trades||0} closed` +
+    (label !== 'Portfolio value'
+      ? ` · <span style="color:var(--text-4)">${esc(label)}</span>` : '');
 
   $('#pstats').innerHTML = [
     {k:'Invested', v:inr(invested,0), s:`${open} open position${open===1?'':'s'}`},
@@ -601,18 +629,26 @@ async function loadPortfolio(){
         <td class="num ${cls(dp)}">${pct(dp)}</td>
         <td><div id="sp-${esc(sym(p.symbol))}" style="height:34px"></div></td></tr>`;
     }).join('')}</tbody></table>`
-    : `<div class="empty"><b>No open positions</b>
-       The entry gate declined every name on the last pass.<br>
-       <button class="btn sm" onclick="switchTab('watchlist')">View watchlist</button></div>`;
+    : `<div class="empty" style="padding:34px 18px">
+       <b>No open positions</b>
+       Every name was declined on the last pass — the gate is doing its job.<br>
+       <button class="btn sm" style="margin-top:16px" onclick="switchTab('watchlist')">
+         See what it is watching</button></div>`;
   $$('#holdings tr[data-sym]').forEach(tr=>tr.onclick=()=>research(tr.dataset.sym));
   positions.forEach(p=>sparkline(`sp-${sym(p.symbol)}`, p.symbol));
 
-  const r = ov.risk||{}, pf = ov.portfolio||{};
+  const r = ov.risk||{};
+  // Exposure must describe the book on screen. Reading it from the decision
+  // ledger made an empty book report 280% exposure, which reads as a bug.
+  const expo = cap ? invested / cap * 100 : 0;
+  const conc = positions.length && cap
+    ? Math.max(...positions.map(p=>(p.qty||0)*(p.last_price||p.entry_price||0))) / cap * 100
+    : 0;
   $('#miniRisk').innerHTML = [
-    ['Exposure', num(pf.exposure_pct,1)+'%'],
-    ['Concentration', num(pf.concentration_pct,1)+'%'],
+    ['Exposure', num(expo,1)+'%'],
+    ['Concentration', num(conc,1)+'%'],
     ['Risk / trade', num(r.risk_per_trade_pct,1)+'%'],
-    ['Round-trip cost', '0.4612%'],
+    ['Round-trip cost', '0.46%'],
   ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
 
   $('#benchMini').innerHTML = bench.filter(b=>b.available).slice(0,3).map(b=>`
@@ -621,6 +657,45 @@ async function loadPortfolio(){
       <span style="font-size:12.5px;color:var(--text-2)">${esc(b.symbol)}</span>
       <span class="num ${cls(b.cagr_pct)}" style="font-size:12.5px">${num(b.cagr_pct)}%</span>
     </div>`).join('');
+
+  // watchlist preview — the page should never be a void
+  try{
+    const wl = await api('/api/watchlist');
+    $('#wlPreview').innerHTML = wl.length ? `<table><thead><tr>
+      <th>Symbol</th><th class="num">Price</th><th class="num">6m</th><th class="num">Score</th>
+      <th>Regime</th><th>Gate</th></tr></thead>
+      <tbody>${wl.slice(0,6).map((r,i)=>`
+        <tr data-sym="${esc(r.symbol)}" style="cursor:pointer">
+          <td><span class="sym">${esc(sym(r.symbol))}</span></td>
+          <td class="num">${inr(r.price)}</td>
+          <td class="num" id="wp-${i}">—</td>
+          <td class="num">${num(r.composite,1)}</td>
+          <td style="color:var(--text-3);font-size:12px">${esc(r.regime?.kind||'—')}</td>
+          <td><span class="tag ${esc((r.direction||'NEUTRAL').toLowerCase())}">${esc(r.direction||'—')}</span></td>
+        </tr>`).join('')}</tbody></table>`
+      : '<div class="empty">No scan data.</div>';
+    $$('#wlPreview tr[data-sym]').forEach(tr=>tr.onclick=()=>research(tr.dataset.sym));
+    wl.slice(0,6).forEach(async (r,i)=>{
+      const chg = await sparkline(`wp-${i}`, r.symbol).catch(()=>null);
+      const el = document.getElementById(`wp-${i}`);
+      if(el && chg!==null){ el.className='num '+cls(chg); el.textContent=pct(chg*100); }
+    });
+  }catch(e){ $('#wlPreview').innerHTML = '<div class="empty">Watchlist unavailable.</div>'; }
+
+  try{
+    const ds = await api('/api/decisions?limit=5');
+    $('#decPreview').innerHTML = ds.length ? `<table><thead><tr>
+      <th>When</th><th>Symbol</th><th>Side</th><th class="num">Score</th><th>Status</th>
+      </tr></thead><tbody>${ds.map(d=>`<tr data-id="${d.id}" style="cursor:pointer">
+        <td><span class="num" style="font-size:12px">${esc((d.ts||'').slice(5,16).replace('T',' '))}</span></td>
+        <td><span class="sym">${esc(sym(d.symbol))}</span></td>
+        <td><span class="tag ${esc((d.direction||'').toLowerCase())}">${esc(d.direction||'—')}</span></td>
+        <td class="num">${num(d.composite,1)}</td>
+        <td><span class="tag ${esc(d.status||'')}">${esc(d.status||'—')}</span></td>
+      </tr>`).join('')}</tbody></table>`
+      : '<div class="empty"><b>No decisions yet</b>The ledger fills as the agent runs.</div>';
+    $$('#decPreview tr[data-id]').forEach(tr=>tr.onclick=()=>openDecision(tr.dataset.id));
+  }catch(e){ $('#decPreview').innerHTML = '<div class="empty">Decisions unavailable.</div>'; }
 
   $('#bench').innerHTML = bench.length
     ? `<table><thead><tr><th>Instrument</th><th class="num">Total</th><th class="num">CAGR</th>
