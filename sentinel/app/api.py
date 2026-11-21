@@ -437,6 +437,8 @@ def paper_equity() -> dict:
         pts.append({"t": today, "v": round(cash + unreal, 2)})
     return {"capital": float(cfg.capital), "equity": pts,
             "unrealised": round(unreal, 2), "open": len(open_rows)}
+_SIM_TTL = 3600.0
+_SIM_CACHE = {"at": 0.0, "rows": None}
 
 
 def simulation() -> list[dict]:
@@ -445,6 +447,11 @@ def simulation() -> list[dict]:
     This is the system's actual evidence. It is a backtest, and it is labelled
     as one — it is not presented as a live portfolio.
     """
+    import time
+    now = time.time()
+    if _SIM_CACHE["rows"] is not None and now - _SIM_CACHE["at"] < _SIM_TTL:
+        return _SIM_CACHE["rows"]
+
     from ..core import paper
     from ..service import entry as entry_mod
     s = _load_settings()
@@ -468,4 +475,6 @@ def simulation() -> list[dict]:
             })
         except Exception as e:      # noqa: BLE001 — one bad symbol must not kill the table
             rows.append({"symbol": sym.upper(), "error": f"{type(e).__name__}: {e}"})
+    _SIM_CACHE["rows"] = rows
+    _SIM_CACHE["at"] = now
     return rows
