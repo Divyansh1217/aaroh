@@ -16,10 +16,40 @@ from __future__ import annotations
 import os
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 from ..core.config import Settings
 
-app = FastMCP("aaroh")
+# DNS-rebinding protection is on by default in the MCP transport: it rejects any
+# request whose Host header is not explicitly allowed. Behind a cloud proxy the
+# Host is the service hostname, not localhost, so the allow-list has to name it
+# or every request dies with "Invalid Host header".
+_ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "sentinel-rl1x.onrender.com",
+    "aaroh-rl1x.onrender.com",
+]
+_ALLOWED_ORIGINS = [
+    "http://localhost",
+    "http://127.0.0.1",
+    "https://web-self-two-18.vercel.app",
+]
+
+# Extra hosts, comma separated: AAROH_MCP_HOSTS=example.com,foo.internal
+if _extra := os.getenv("AAROH_MCP_HOSTS", "").strip():
+    _ALLOWED_HOSTS += [h.strip() for h in _extra.split(",") if h.strip()]
+if _extra := os.getenv("AAROH_MCP_ORIGINS", "").strip():
+    _ALLOWED_ORIGINS += [o.strip() for o in _extra.split(",") if o.strip()]
+
+app = FastMCP(
+    "aaroh",
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=_ALLOWED_HOSTS,
+        allowed_origins=_ALLOWED_ORIGINS,
+    ),
+)
 
 
 def _settings() -> Settings:
