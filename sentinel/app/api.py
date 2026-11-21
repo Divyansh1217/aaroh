@@ -437,8 +437,33 @@ def paper_equity() -> dict:
         pts.append({"t": today, "v": round(cash + unreal, 2)})
     return {"capital": float(cfg.capital), "equity": pts,
             "unrealised": round(unreal, 2), "open": len(open_rows)}
-_SIM_TTL = 3600.0
+_SIM_TTL = 7 * 24 * 3600.0          # a week; this is a backtest, it does not change daily
 _SIM_CACHE = {"at": 0.0, "rows": None}
+
+
+def _cache_get(key: str):
+    from ..core import db
+    try:
+        with db.connect() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS kv_cache "
+                      "(key TEXT PRIMARY KEY, value TEXT, ts TEXT)")
+            r = c.execute("SELECT value FROM kv_cache WHERE key=?", (key,)).fetchone()
+        return json.loads(r["value"]) if r else None
+    except Exception:      # noqa: BLE001 — a cache miss must never break the view
+        return None
+
+
+def _cache_set(key: str, value) -> None:
+    from ..core import db
+    try:
+        with db.connect() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS kv_cache "
+                      "(key TEXT PRIMARY KEY, value TEXT, ts TEXT)")
+            c.execute("DELETE FROM kv_cache WHERE key=?", (key,))
+            c.execute("INSERT INTO kv_cache (key,value,ts) VALUES (?,?,?)",
+                      (key, json.dumps(value, default=str), dt.datetime.now().isoformat()))
+    except Exception:      # noqa: BLE001 — caching is best-effort
+        pass
 
 
 def simulation() -> list[dict]:
@@ -451,6 +476,11 @@ def simulation() -> list[dict]:
     now = time.time()
     if _SIM_CACHE["rows"] is not None and now - _SIM_CACHE["at"] < _SIM_TTL:
         return _SIM_CACHE["rows"]
+
+    cached = _cache_get("simulation")
+    if cached is not None:
+        _SIM_CACHE["rows"], _SIM_CACHE["at"] = cached, now
+        return cached
 
     from ..core import paper
     from ..service import entry as entry_mod
@@ -475,6 +505,6 @@ def simulation() -> list[dict]:
             })
         except Exception as e:      # noqa: BLE001 — one bad symbol must not kill the table
             rows.append({"symbol": sym.upper(), "error": f"{type(e).__name__}: {e}"})
-    _SIM_CACHE["rows"] = rows
-    _SIM_CACHE["at"] = now
+    _SIM_CACHE["rows"], _SIM_CACHE["at"] = rows, now
+    _cache_set("simulation", rows)
     return rows
