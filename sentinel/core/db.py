@@ -109,7 +109,19 @@ class DB:
                 sql = sql.rstrip().rstrip(";") + " RETURNING id"
                 returning = True
             cur = self._conn.cursor(cursor_factory=self._dict_factory)
-            cur.execute(sql, tuple(params))
+            try:
+                cur.execute(sql, tuple(params))
+            except Exception:
+                # Not every table has an id column (a cache keyed by name, for
+                # one) — fall back to a plain insert rather than losing the write.
+                if returning:
+                    self._conn.rollback()
+                    cur = self._conn.cursor(cursor_factory=self._dict_factory)
+                    cur.execute(re.sub(r"\s+RETURNING id\s*$", "", sql, flags=re.I),
+                                tuple(params))
+                    returning = False
+                else:
+                    raise
             rows = self._rows(cur)
             self._conn.commit()
             cur.close()
