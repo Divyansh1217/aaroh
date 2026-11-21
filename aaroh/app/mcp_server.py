@@ -1,19 +1,23 @@
-"""Expose aaroh's analysis as Model Context Protocol tools.
+"""Expose Aaroh's analysis as Model Context Protocol tools.
 
-Same idea as the sibling ``okk/mcp`` project, but over aaroh's data: an MCP
-client (Claude Desktop, or anything speaking MCP) can ask for a thesis, a
-paper P&L, a flow verdict or a receipt, and get the same numbers the CLI and
-the HTTP API produce — one source of truth, three surfaces.
+One source of truth, three surfaces: the CLI, the HTTP API, and MCP. An MCP
+client — Claude Desktop, Cursor, or anything speaking the protocol — can ask
+for a thesis, a paper P&L, a flow verdict, a receipt, or a scenario run, and
+gets the same numbers the other two produce.
 
-Run: ``python -m aaroh.app.mcp_server``   (stdio transport)
+Transports
+----------
+stdio (local):   ``python -m aaroh.app.mcp_server``
+HTTP (remote):   mounted into the FastAPI service at ``/mcp`` by ``app/server.py``,
+                 so one deployment serves both REST and MCP.
 """
 from __future__ import annotations
 
+import os
+
 from mcp.server.fastmcp import FastMCP
 
-from ..core import paper, signal
 from ..core.config import Settings
-from ..endpoints import market_data
 
 app = FastMCP("aaroh")
 
@@ -24,7 +28,7 @@ def _settings() -> Settings:
 
 @app.tool()
 def aaroh_overview() -> dict:
-    """Capital, open positions, exposure, realised stats, artefact counts."""
+    """Capital, open positions, exposure, stats, and artefact counts."""
     from ..app import api
     return api.overview()
 
@@ -38,7 +42,11 @@ def aaroh_watchlist() -> list[dict]:
 
 @app.tool()
 def aaroh_analyze(symbol: str, reason: bool = False) -> dict:
-    """Full analysis for one symbol — thesis, quality gate, regime, receipt."""
+    """Full analysis for one symbol — thesis, indicators, regime, receipt.
+
+    ``reason`` would run the LLM loop; the deterministic read is fast and free,
+    so it is what this tool returns.
+    """
     from ..app import api
     return api.symbol_detail(symbol)
 
@@ -49,6 +57,7 @@ def aaroh_flows(symbol: str) -> dict:
     from ..app import api
     from ..core import flow_score
     from ..endpoints import flows as fe
+    from ..endpoints import market_data
     df = api._symbol_df(symbol)
     return flow_score.assess(
         fe.volume_profile(df),
@@ -59,9 +68,16 @@ def aaroh_flows(symbol: str) -> dict:
 
 @app.tool()
 def aaroh_paper() -> dict:
-    """Live paper-trading position and P&L. No order is ever placed."""
+    """Live paper-trading summary. No real order is ever placed."""
     from ..app import api
     return api.paper_summary()
+
+
+@app.tool()
+def aaroh_positions() -> list[dict]:
+    """Open paper positions with entry, stop, target and last price."""
+    from ..app import api
+    return api.paper_positions()
 
 
 @app.tool()
@@ -73,17 +89,85 @@ def aaroh_receipt(symbol: str) -> dict:
 
 @app.tool()
 def aaroh_fundamentals(symbol: str) -> dict:
-    """Fundamental selection score: growth, profitability, leverage, ownership."""
+    """Fundamental score: growth, profitability, leverage, ownership."""
     from ..core import fundamental
     from ..endpoints import fundamentals as F
     return fundamental.score(F.fetch(symbol)).as_dict()
 
 
 @app.tool()
-def aaroh_diagnose(symbol: str) -> dict:
-    """Why this name wins or loses: IC, score composition, trade shape."""
+def aaroh_quality(symbol: str) -> dict:
+    """Data-integrity report: gaps, zero-volume bars, stale or unusable series."""
     from ..app import api
-    return api.symbol_detail(symbol).get("flows")
+    return api.symbol_quality(symbol)
+
+
+@app.tool()
+def aaroh_decisions(limit: int = 20) -> list[dict]:
+    """Recent decisions from the ledger, newest first."""
+    from ..app import api
+    return api.decisions()[:limit]
+
+
+@app.tool()
+def aaroh_benchmark() -> list[dict]:
+    """Buy-and-hold the index — the comparison that decides everything."""
+    from ..app import api
+    return api.benchmark()
+
+
+@app.tool()
+def aaroh_costs(notional: float = 100_000.0) -> dict:
+    """Itemised Indian equity cost for a round trip of this size."""
+    from ..core import execution
+    c = execution.DEFAULT
+    buy, sell = c.buy(notional), c.sell(notional)
+    return {
+        "notional": notional,
+        "buy_total": buy["total"], "buy_pct": buy["pct"],
+        "sell_total": sell["total"], "sell_pct": sell["pct"],
+        "round_trip_rupees": round(buy["total"] + sell["total"], 2),
+        "round_trip_pct": round(c.round_trip_pct(), 4),
+        "components": ["stt", "exchange", "sebi", "gst", "stamp", "slippage"],
+    }
+
+
+@app.tool()
+def aaroh_scenario(start: str = "2024-01-01", end: str = "2024-12-31") -> dict:
+    """Point-in-time portfolio simulation over a historical window.
+
+    Decides at the close on data available that day, fills at the next open,
+    charges real costs. This is a backtest, and it is labelled as one.
+    """
+    from ..app import api
+    return api.scenario(start, end)
+
+
+@app.tool()
+def aaroh_skip_analysis() -> list[dict]:
+    """What each refusal rule would have skipped, and what it would have saved."""
+    from ..service import skip_analysis as sa
+    out = sa.analyse()
+    return out if isinstance(out, list) else [out]
+
+
+@app.tool()
+def aaroh_diagnose(symbol: str) -> dict:
+    """Why this name wins or loses: thesis, flows, regime and data quality."""
+    from ..app import api
+    d = api.symbol_detail(symbol)
+    return {
+        "symbol": d.get("symbol"),
+        "thesis": d.get("thesis"),
+        "flows": d.get("flows"),
+        "regime": d.get("regime"),
+        "quality": d.get("quality"),
+    }
+
+
+def http_app():
+    """Starlette app speaking MCP over Streamable HTTP, for mounting."""
+    return app.streamable_http_app()
 
 
 def build_server():
@@ -91,14 +175,33 @@ def build_server():
 
 
 TOOL_NAMES = [
-    "aaroh_overview", "aaroh_watchlist", "aaroh_analyze",
-    "aaroh_flows", "aaroh_paper", "aaroh_receipt",
-    "aaroh_fundamentals", "aaroh_diagnose",
+    "aaroh_overview", "aaroh_watchlist", "aaroh_analyze", "aaroh_flows",
+    "aaroh_paper", "aaroh_positions", "aaroh_receipt", "aaroh_fundamentals",
+    "aaroh_quality", "aaroh_decisions", "aaroh_benchmark", "aaroh_costs",
+    "aaroh_scenario", "aaroh_skip_analysis", "aaroh_diagnose",
 ]
 
 
 def main() -> None:
-    app.run()
+    """stdio by default; ``--http`` serves MCP over Streamable HTTP."""
+    import argparse
+
+    import uvicorn
+    from starlette.applications import Starlette
+    from starlette.routing import Mount
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--http", action="store_true")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8766")))
+    args = ap.parse_args()
+
+    if not args.http:
+        app.run()
+        return
+
+    root = Starlette(routes=[Mount("/mcp", app=http_app())])
+    uvicorn.run(root, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

@@ -87,10 +87,30 @@ def _run_job(job: Job, fn) -> None:
 # app
 # --------------------------------------------------------------------------
 
+# MCP over Streamable HTTP, served from the same deployment as the REST API so
+# remote clients (Claude Desktop, Cursor, ...) reach the same tools and numbers.
+# The sub-app already routes /mcp, so it is mounted at root; FastAPI matches its
+# own routes first and anything unmatched falls through to MCP.
+from contextlib import asynccontextmanager
+
+from . import mcp_server as _mcp
+
+_mcp_starlette = _mcp.http_app()
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    # A mounted Starlette app's lifespan never runs on its own — Starlette only
+    # runs the root app's. The MCP session manager needs it, so drive it here.
+    async with _mcp_starlette.router.lifespan_context(_mcp_starlette):
+        yield
+
+
 app = FastAPI(
     title="Aaroh API",
     description="Autonomous financial intelligence — backend data surface.",
     version="0.2.0",
+    lifespan=_lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -414,3 +434,6 @@ def index() -> dict:
         "health": "/api/health",
         "openapi": "/openapi.json",
     }
+
+
+app.mount("/", _mcp_starlette)

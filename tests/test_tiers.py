@@ -261,3 +261,21 @@ def test_mcp_server_exposes_tools():
     assert build_server() is not None
 
 
+
+
+def test_mcp_exposes_the_tool_surface():
+    from aaroh.app.mcp_server import TOOL_NAMES
+    expected = {
+        "aaroh_overview", "aaroh_watchlist", "aaroh_analyze", "aaroh_flows",
+        "aaroh_paper", "aaroh_positions", "aaroh_receipt", "aaroh_fundamentals",
+        "aaroh_quality", "aaroh_decisions", "aaroh_benchmark", "aaroh_costs",
+        "aaroh_scenario", "aaroh_skip_analysis", "aaroh_diagnose",
+    }
+    assert expected <= set(TOOL_NAMES)
+
+
+def test_mcp_http_app_is_mountable():
+    from aaroh.app.mcp_server import http_app
+    m = http_app()
+    paths = [getattr(r, "path", "") for r in m.routes]
+    assert "/mcp" in paths

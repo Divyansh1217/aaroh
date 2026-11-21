@@ -9,3 +9,4 @@ fastapi>=0.110
 uvicorn[standard]>=0.29
 psycopg2-binary>=2.9      # only imported when DATABASE_URL is set
 
+mcp>=1.28
