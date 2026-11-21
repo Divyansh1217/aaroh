@@ -1,12 +1,19 @@
-pandas>=2.0
-numpy>=1.24
-curl_cffi>=0.7
-requests>=2.31
-pyyaml>=6.0
+# Pinned to the versions this was developed and tested against.
+#
+# The cloud build resolves these fresh on every deploy; leaving them loose let
+# Render install pandas 3.x, starlette 1.x and mcp 2.x, none of which this code
+# was written against. Pin, or every deploy is a dice roll.
+pandas==2.2.3
+numpy==2.2.3
+curl_cffi==0.17.0
+requests==2.32.3
+pyyaml==6.0.3
 
-# server + cloud database
-fastapi>=0.110
-uvicorn[standard]>=0.29
-psycopg2-binary>=2.9      # only imported when DATABASE_URL is set
+fastapi==0.139.2
+starlette==0.52.1
+pydantic==2.11.9
+uvicorn[standard]==0.34.0
+psycopg2-binary==2.9.10
 
-mcp>=1.28
+# MCP server — the tool surface and the /mcp endpoint
+mcp==1.28.1
