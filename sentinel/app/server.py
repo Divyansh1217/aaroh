@@ -341,6 +341,15 @@ def paper() -> dict:
     return api.paper_summary()
 
 
+@app.get("/api/scenario")
+def scenario(start: str | None = None, end: str | None = None,
+             symbols: str | None = None) -> dict:
+    try:
+        return api.scenario(start, end, symbols)
+    except Exception as e:
+        raise HTTPException(502, f"scenario failed: {e}")
+
+
 @app.get("/api/simulation")
 def simulation() -> list[dict]:
     try:

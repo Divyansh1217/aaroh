@@ -1013,6 +1013,54 @@ def cmd_import(args, s: Settings) -> int:
     return 0
 
 
+def cmd_scenario(args, s: Settings) -> int:
+    """Run a point-in-time scenario over a historical window."""
+    from sentinel.core import scenario, signal
+    from sentinel.endpoints import market_data
+    from sentinel.service import entry as entry_mod
+
+    cfg = scenario.ScenarioConfig.from_settings(s)
+    cfg.start, cfg.end = args.start, args.end
+    if args.symbols:
+        cfg.symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
+    else:
+        cfg.symbols = list(s.watchlist)
+    limits = signal.RiskLimits.from_dict(s.risk)
+    pred = entry_mod.from_config(s)
+
+    def data_fn(sym):
+        return market_data.to_frame(market_data.history(sym, period="5y", interval="1d"))
+
+    print(f"\nscenario  {cfg.start} → {cfg.end}   {len(cfg.symbols)} names")
+    print("          decide at close, fill at next open, real costs\n")
+    idx = market_data.to_frame(market_data.history("^NSEI", period="5y", interval="1d"))
+    r = scenario.run(cfg.symbols, cfg, limits, pred, data_fn, index_df=idx)
+
+    if r.get("error"):
+        print(" ", r["error"])
+        return 1
+    print(f"  trades        {r['n_trades']}   ({r['wins']} won / {r['losses']} lost)")
+    print(f"  win rate      {r['win_rate']}%")
+    print(f"  profit factor {r['profit_factor']}")
+    print(f"  max drawdown  {r['max_drawdown']:,.0f}")
+    print(f"  final         {r['final']:,.0f} of {r['capital']:,.0f}")
+    print(f"  return        {r['return_pct']:+.2f}%")
+    if r.get("index"):
+        gap = r["return_pct"] - r["index"]["return_pct"]
+        print(f"  nifty 50      {r['index']['return_pct']:+.2f}%  over the same window")
+        print(f"  vs index      {gap:+.2f} points")
+    print(f"  cost model    {r['round_trip_cost_pct']:.4f}% per round trip")
+    print()
+    if args.show_trades and r["trades"]:
+        print(f"  {'symbol':14s} {'opened':11s} {'closed':11s} {'reason':12s} {'pnl':>12s}")
+        print("  " + "-" * 66)
+        for tr in r["trades"]:
+            print(f"  {tr['symbol']:14s} {tr['opened']:11s} {tr['closed']:11s} "
+                  f"{tr['reason']:12s} {tr['pnl']:>+12,.0f}")
+        print()
+    return 0
+
+
 def cmd_costs(args, s: Settings) -> int:
     """Itemised round-trip cost, and the same trade at 2x slippage."""
     from sentinel.core import execution
@@ -1205,6 +1253,12 @@ def main(argv: list[str] | None = None) -> int:
     cl.add_argument("--horizon", type=int, default=5)
     cl.add_argument("--band", type=float, default=0.015)
     mc = sub.add_parser("mcp", help="list the MCP tools sentinel exposes")
+    sc = sub.add_parser("scenario",
+                        help="point-in-time simulation over a historical window")
+    sc.add_argument("--start", default=None)
+    sc.add_argument("--end", default=None)
+    sc.add_argument("--symbols", default=None, help="comma separated, default watchlist")
+    sc.add_argument("--show-trades", action="store_true")
     ex = sub.add_parser("export", help="dump local history to one JSON file")
     ex.add_argument("--out", default=None)
     im = sub.add_parser("import", help="load an export into the current database")
@@ -1236,6 +1290,7 @@ def main(argv: list[str] | None = None) -> int:
         "costs": cmd_costs, "skip-analysis": cmd_skip_analysis,
         "classify": cmd_classify, "mcp": cmd_mcp, "research": cmd_research,
         "benchmark": cmd_benchmark, "export": cmd_export, "import": cmd_import,
+        "scenario": cmd_scenario,
     }
     if args.cmd in dispatch:
         return dispatch[args.cmd](args, s)

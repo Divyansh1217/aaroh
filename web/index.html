@@ -289,6 +289,7 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
       <nav id="nav">
         <button data-tab="portfolio" class="on"><span class="ic">◈</span>Portfolio</button>
         <button data-tab="watchlist"><span class="ic">◎</span>Watchlist</button>
+        <button data-tab="scenario"><span class="ic">▶</span>Scenario</button>
         <button data-tab="decisions"><span class="ic">⇄</span>Decisions</button>
         <button data-tab="research"><span class="ic">⌕</span>Research</button>
         <button data-tab="risk"><span class="ic">⚠</span>Risk</button>
@@ -376,6 +377,32 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
           <header><h3>Watchlist</h3>
             <span class="right">live scan · select a card to research it</span></header>
           <div class="wgrid" id="wgrid"></div>
+        </div>
+      </section>
+
+      <!-- ================= SCENARIO ================= -->
+      <section class="tab" id="tab-scenario">
+        <div class="panel">
+          <header><h3>Scenario · point-in-time portfolio simulation</h3>
+            <span class="right">
+              <input id="scStart" type="text" value="2024-01-01" style="min-width:104px">
+              <span class="muted" style="margin:0 6px">→</span>
+              <input id="scEnd" type="text" value="2024-12-31" style="min-width:104px">
+              <button id="scRun" class="btn sm primary" style="margin-left:10px">Run</button>
+            </span>
+          </header>
+          <div style="padding:14px 18px 4px;font-size:12px;color:var(--text-3);line-height:1.6">
+            Decisions are taken at the close using only data available that day, and filled at the
+            <b style="color:var(--text-2)">next open</b>. Real costs — STT, stamp, GST, slippage —
+            are charged on every round trip. Nothing in this run sees the future.
+          </div>
+          <div class="stats" id="scStats" style="margin-top:14px"></div>
+          <div id="scChart" style="height:300px;margin:6px 0 0 -8px"></div>
+          <div class="chips" id="scChips" style="padding-bottom:16px"></div>
+        </div>
+        <div class="panel">
+          <header><h3>Trades</h3><span class="right" id="scCount">—</span></header>
+          <div id="scTrades"></div>
         </div>
       </section>
 
@@ -897,8 +924,74 @@ async function loadRisk(){
 }
 
 /* ---------- shell ---------- */
-const TITLES = {portfolio:'Portfolio', watchlist:'Watchlist', decisions:'Decisions',
-                research:'Research', risk:'Risk'};
+async function loadScenario(){
+  const start = ($('#scStart').value || '2024-01-01').trim();
+  const end = ($('#scEnd').value || '2024-12-31').trim();
+  $('#scStats').innerHTML = Array(5).fill(
+    '<div class="stat"><div class="skel" style="height:9px;width:52%"></div>'+
+    '<div class="skel" style="height:19px;width:74%;margin-top:12px"></div></div>').join('');
+  $('#scChart').innerHTML = '<div class="empty"><span class="spin"></span> &nbsp;running the scenario…</div>';
+  let r;
+  try{ r = await api(`/api/scenario?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`); }
+  catch(e){ $('#scChart').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+
+  if(r.error){
+    $('#scChart').innerHTML = `<div class="err">${esc(r.error)}</div>`;
+    $('#scStats').innerHTML = '';
+    return;
+  }
+  const idx = r.index;
+  const gap = idx ? r.return_pct - idx.return_pct : null;
+  $('#scStats').innerHTML = [
+    {k:'Return', v:pct(r.return_pct), c:cls(r.return_pct)},
+    {k:'Trades', v:r.n_trades, s:`${r.wins} won · ${r.losses} lost`},
+    {k:'Win rate', v:r.win_rate==null?'—':r.win_rate+'%', s:`profit factor ${r.profit_factor ?? '—'}`},
+    {k:'Max drawdown', v:inr(r.max_drawdown,0), s:`cost ${r.round_trip_cost_pct.toFixed(4)}% / round trip`},
+    {k: idx ? 'Nifty 50' : 'Index', v: idx ? pct(idx.return_pct) : '—',
+      s: idx ? `same window · gap ${gap>=0?'+':''}${gap.toFixed(2)} pts` : '',
+      c: idx ? cls(idx.return_pct) : ''},
+  ].map(x=>`<div class="stat"><div class="k">${esc(x.k)}</div>
+    <div class="v ${x.c||''}">${x.v}</div><div class="s">${esc(x.s)}</div></div>`).join('');
+
+  // equity vs index, both rebased to the same capital
+  const eq = r.equity || [];
+  const series = [{name:'Sentinel', data: eq.map(p=>[new Date(p.t).getTime(), p.v])}];
+  if(idx && idx.curve && idx.curve.length){
+    const step = Math.max(1, Math.floor(idx.curve.length / eq.length));
+    series.push({name:'Nifty 50',
+      data: idx.curve.filter((_,i)=>i%step===0).map((v,i)=>[new Date(idx.dates[i*step]).getTime(), v])});
+  }
+  makeChart('scChart', {...base,
+    chart:{...base.chart, type:'line', height:300},
+    series,
+    stroke:{width:[2.2,1.4], colors:['#7170ff','#62666d'], curve:['smooth','straight'],
+            dashArray:[0,4]},
+    fill:{type:'gradient', gradient:{shadeIntensity:1, opacityFrom:.2, opacityTo:0,
+      colorStops:[{offset:0,color:'#7170ff'},{offset:100,color:'#7170ff'}]}},
+    xaxis:axisX, yaxis:{...axisY, formatter:v=>'₹'+(v/100000).toFixed(1)+'L'},
+    legend:{show:true, labels:{colors:'#8a9f98'}, markers:{size:5}}});
+
+  $('#scChips').innerHTML = [
+    `${r.n_trades} trades`, `${r.start} → ${r.end}`,
+    `capital ${inr(r.capital,0)}`, `final ${inr(r.final,0)}`,
+  ].map(x=>`<span class="chip">${esc(x)}</span>`).join('');
+
+  $('#scCount').textContent = `${r.n_trades}`;
+  $('#scTrades').innerHTML = r.trades.length ? `<table><thead><tr>
+    <th>Symbol</th><th>Opened</th><th>Closed</th><th>Reason</th><th class="num">Qty</th>
+    <th class="num">P&amp;L</th></tr></thead>
+    <tbody>${r.trades.map(tr=>`<tr>
+      <td><span class="sym">${esc(sym(tr.symbol))}</span></td>
+      <td class="num" style="font-size:12px">${esc(tr.opened)}</td>
+      <td class="num" style="font-size:12px">${esc(tr.closed)}</td>
+      <td><span class="tag">${esc(tr.reason)}</span></td>
+      <td class="num">${num(tr.qty,0)}</td>
+      <td class="num ${cls(tr.pnl)}">${inr(tr.pnl,0)}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty"><b>No trades</b>The gate declined every opportunity in this window.</div>';
+}
+
+const TITLES = {portfolio:'Portfolio', watchlist:'Watchlist', scenario:'Scenario',
+                decisions:'Decisions', research:'Research', risk:'Risk'};
 function switchTab(name){
   state.tab = name;
   $$('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===name));
@@ -931,6 +1024,9 @@ $('#sync').onclick = async ()=>{
     setTimeout(()=>{b.disabled=false;b.textContent='↻ Sync paper';},2000); }
 };
 $('#rsym').addEventListener('keydown', e=>{ if(e.key==='Enter') research(e.target.value.trim()); });
+$('#scRun').onclick = ()=>guard(loadScenario);
+$('#scStart').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#scRun').click(); });
+$('#scEnd').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#scRun').click(); });
 
 function stamp(){
   const d = new Date();

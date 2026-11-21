@@ -508,3 +508,35 @@ def simulation() -> list[dict]:
     _SIM_CACHE["rows"], _SIM_CACHE["at"] = rows, now
     _cache_set("simulation", rows)
     return rows
+
+
+def scenario(start: str | None = None, end: str | None = None,
+             symbols: str | None = None) -> dict:
+    """Point-in-time portfolio simulation over a historical window."""
+    from ..core import scenario as sc_mod
+    from ..core import signal as sig
+    from ..service import entry as entry_mod
+    s = _load_settings()
+    cfg = sc_mod.ScenarioConfig.from_settings(s)
+    if start:
+        cfg.start = start
+    if end:
+        cfg.end = end
+    cfg.symbols = ([x.strip().upper() for x in symbols.split(",") if x.strip()]
+                   if symbols else list(s.watchlist))
+
+    key = f"scenario:{cfg.start}:{cfg.end}:{','.join(cfg.symbols)}"
+    hit = _cache_get(key)
+    if hit is not None:
+        return hit
+
+    limits = sig.RiskLimits.from_dict(s.risk)
+    pred = entry_mod.from_config(s)
+
+    def data_fn(sym):
+        return market_data.to_frame(market_data.history(sym, period="5y", interval="1d"))
+
+    idx = market_data.to_frame(market_data.history("^NSEI", period="5y", interval="1d"))
+    out = sc_mod.run(cfg.symbols, cfg, limits, pred, data_fn, index_df=idx)
+    _cache_set(key, out)
+    return out
