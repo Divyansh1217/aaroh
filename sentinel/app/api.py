@@ -437,3 +437,35 @@ def paper_equity() -> dict:
         pts.append({"t": today, "v": round(cash + unreal, 2)})
     return {"capital": float(cfg.capital), "equity": pts,
             "unrealised": round(unreal, 2), "open": len(open_rows)}
+
+
+def simulation() -> list[dict]:
+    """Three-year walk-forward simulation per watchlist name, net of real costs.
+
+    This is the system's actual evidence. It is a backtest, and it is labelled
+    as one — it is not presented as a live portfolio.
+    """
+    from ..core import paper
+    from ..service import entry as entry_mod
+    s = _load_settings()
+    limits = _limits(s)
+    cfg = paper.PaperConfig.from_settings(s)
+    pred = entry_mod.from_config(s)
+    rows = []
+    for sym in (s.watchlist or []):
+        try:
+            df = _symbol_df(sym, s, s.backtest.get("period", "3y"))
+            r = paper.replay(sym, df, limits, cfg, entry_ok=pred)
+            rows.append({
+                "symbol": sym.upper(),
+                "trades": r.get("trades"),
+                "return_pct": r.get("return_pct"),
+                "profit_factor": r.get("profit_factor"),
+                "win_rate": r.get("win_rate"),
+                "max_drawdown_pct": r.get("max_drawdown_pct"),
+                "bars": r.get("bars"),
+                "equity": r.get("equity"),
+            })
+        except Exception as e:      # noqa: BLE001 — one bad symbol must not kill the table
+            rows.append({"symbol": sym.upper(), "error": f"{type(e).__name__}: {e}"})
+    return rows

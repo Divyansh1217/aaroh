@@ -359,6 +359,11 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
           <div id="decPreview"></div>
         </div>
         <div class="panel">
+          <header><h3>Strategy simulation · 3 year, net of real costs</h3>
+            <span class="right">backtest — not a live portfolio</span></header>
+          <div id="sim"></div>
+        </div>
+        <div class="panel">
           <header><h3>Buy-and-hold the index — the comparison that decides everything</h3>
             <span class="right">3 year</span></header>
           <div id="bench"></div>
@@ -584,25 +589,11 @@ async function loadPortfolio(){
      <span class="${cls(pl)}">${inr(pl,0)}</span>
      <span style="color:var(--text-4)">· capital ${inr(cap,0)}</span>`;
 
-  // The paper curve needs closed trades. Until there are any, show the index
-  // rebased to the same capital so the hero is a chart, not a void.
-  let pts = equity.equity || [], label = 'Portfolio value';
-  if(pts.length < 2){
-    try{
-      const n = await api('/api/symbols/%5ENSEI/history?period=1y');
-      const bars = n.bars || [];
-      if(bars.length > 2){
-        const base = bars[0].c;
-        pts = bars.map(b=>({t:b.t, v: cap * b.c / base}));
-        label = 'Nifty 50 rebased to capital · the paper book has no closed trades yet';
-      }
-    }catch(e){}
-  }
-  $('#heroSub').textContent = label;
+  // The hero chart is the book's own curve. With no closed trades there is no
+  // curve — showing a proxy here would contradict the numbers beside it.
+  const pts = equity.equity || [];
+  $('#heroSub').innerHTML = `${open} open · ${paper.closed_trades||0} closed`;
   equityChart(pts, cap);
-  $('#heroSub').innerHTML = `${open} open · ${paper.closed_trades||0} closed` +
-    (label !== 'Portfolio value'
-      ? ` · <span style="color:var(--text-4)">${esc(label)}</span>` : '');
 
   $('#pstats').innerHTML = [
     {k:'Invested', v:inr(invested,0), s:`${open} open position${open===1?'':'s'}`},
@@ -657,6 +648,38 @@ async function loadPortfolio(){
       <span style="font-size:12.5px;color:var(--text-2)">${esc(b.symbol)}</span>
       <span class="num ${cls(b.cagr_pct)}" style="font-size:12.5px">${num(b.cagr_pct)}%</span>
     </div>`).join('');
+
+  // the system's actual evidence
+  try{
+    const sim = await api('/api/simulation');
+    $('#sim').innerHTML = sim.length ? `<table><thead><tr>
+      <th>Symbol</th><th class="num">Trades</th><th class="num">Return</th>
+      <th class="num">Win rate</th><th class="num">Profit factor</th>
+      <th class="num">Max DD</th><th style="width:150px">Equity</th></tr></thead>
+      <tbody>${sim.map(r=> r.error
+        ? `<tr><td>${esc(sym(r.symbol))}</td><td colspan="6" style="color:var(--text-4)">${esc(r.error)}</td></tr>`
+        : `<tr data-sym="${esc(r.symbol)}" style="cursor:pointer">
+            <td><span class="sym">${esc(sym(r.symbol))}</span></td>
+            <td class="num">${num(r.trades,0)}</td>
+            <td class="num ${cls(r.return_pct)}">${pct(r.return_pct)}</td>
+            <td class="num">${r.win_rate==null?'—':num(r.win_rate,0)+'%'}</td>
+            <td class="num">${r.profit_factor==null?'—':num(r.profit_factor,2)}</td>
+            <td class="num down">${num(r.max_drawdown_pct,1)}%</td>
+            <td><div id="sim-${esc(sym(r.symbol))}" style="height:30px"></div></td>
+          </tr>`).join('')}</tbody></table>`
+      : '<div class="empty">No simulation.</div>';
+    $$('#sim tr[data-sym]').forEach(tr=>tr.onclick=()=>research(tr.dataset.sym));
+    sim.forEach(r=>{
+      if(r.error || !r.equity || r.equity.length < 2) return;
+      makeChart(`sim-${sym(r.symbol)}`, {...base,
+        chart:{...base.chart, type:'line', height:30, sparkline:{enabled:true}},
+        series:[{data:r.equity}],
+        stroke:{width:1.5, colors:[(r.return_pct||0)>=0?'#3ecf8e':'#e0566a'], curve:'smooth'},
+        fill:{type:'solid', opacity:.14}, tooltip:{enabled:false},
+        xaxis:{labels:{show:false},axisBorder:{show:false},axisTicks:{show:false}},
+        yaxis:{show:false}, grid:{show:false}, dataLabels:{enabled:false}, markers:{size:0}});
+    });
+  }catch(e){ $('#sim').innerHTML = '<div class="empty">Simulation unavailable.</div>'; }
 
   // watchlist preview — the page should never be a void
   try{
