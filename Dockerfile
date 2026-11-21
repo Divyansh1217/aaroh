@@ -16,4 +16,4 @@ COPY . .
 EXPOSE 8765
 
 # PORT is injected by Railway and Render; 8765 is the local default.
-CMD ["sh", "-c", "uvicorn sentinel.app.server:app --host 0.0.0.0 --port ${PORT:-8765}"]
+CMD ["sh", "-c", "uvicorn aaroh.app.server:app --host 0.0.0.0 --port ${PORT:-8765}"]
