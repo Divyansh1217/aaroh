@@ -997,7 +997,7 @@ function switchTab(name){
   $$('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===name));
   $$('.tab').forEach(s=>s.classList.toggle('on', s.id==='tab-'+name));
   $('#title').textContent = TITLES[name] || name;
-  guard(({portfolio:loadPortfolio, watchlist:loadWatchlist,
+  guard(({portfolio:loadPortfolio, watchlist:loadWatchlist, scenario:loadScenario,
            decisions:loadDecisions, risk:loadRisk})[name] || (()=>Promise.resolve()));
   if(name==='research' && researchSymbol) guard(loadResearch);
 }
