@@ -26,7 +26,9 @@ from ..core.config import Settings
 # or every request dies with "Invalid Host header".
 _ALLOWED_HOSTS = [
     "localhost",
+    "localhost:*",
     "127.0.0.1",
+    "127.0.0.1:*",
     "sentinel-rl1x.onrender.com",
     "aaroh-rl1x.onrender.com",
 ]

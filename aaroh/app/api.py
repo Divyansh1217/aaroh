@@ -624,4 +624,10 @@ def model_report(period: str = "5y") -> dict:
     if not frames:
         return {"error": "no data"}
     res = ml_model.evaluate(frames, log=False)
+    if not res.get("n_scored"):
+        errs = [f"{r['symbol']}: {r['error']}" for r in res.get("symbols", [])
+                if "error" in r]
+        return {"error": ("not enough history to score — need at least "
+                          f"{ml_model.TRAIN_BLOCK + ml_model.TEST_BLOCK} bars "
+                          f"({errs[0] if errs else 'no scored bars'})")}
     return res
