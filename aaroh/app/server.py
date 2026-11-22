@@ -130,6 +130,15 @@ def overview() -> dict:
     return api.overview()
 
 
+@app.get("/api/model")
+def model(period: str = "5y") -> dict:
+    """Walk-forward evaluation of the prediction model."""
+    try:
+        return api.model_report(period=period)
+    except Exception as e:
+        raise HTTPException(502, f"model evaluation failed: {e}")
+
+
 @app.get("/api/live")
 def live() -> dict:
     """The agent's live reaction, with the rule that decided it."""

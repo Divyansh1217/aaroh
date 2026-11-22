@@ -62,6 +62,7 @@ router:
 reasoning:
   max_iterations: 3
   improvement_threshold: 0.05
+  engine: graph            # graph (LangGraph) | loop (plain for-loop)
 
 # AI gateway — every model call goes through it.
 gateway:

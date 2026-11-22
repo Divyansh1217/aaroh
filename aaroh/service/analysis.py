@@ -16,6 +16,7 @@ from ..endpoints import market_data
 from ..models import OrderReceipt, QualityReport, Regime, RiskLimits, Thesis, build_receipt
 from ..service import report as report_mod  # noqa: F401  (kept for callers)
 from ..service.loop import LoopResult, run_loop
+from ..service.graph import run_graph
 
 
 @dataclass
@@ -112,7 +113,9 @@ def analyse(
     loop = None
     if run_reasoning and agents is not None:
         try:
-            loop = run_loop(
+            engine = str(settings.reasoning.get("engine", "graph")).lower()
+            runner = run_graph if engine == "graph" else run_loop
+            loop = runner(
                 symbol, thesis, limits, agents,
                 max_iterations=int(settings.reasoning.get("max_iterations", 3)),
                 improvement_threshold=float(settings.reasoning.get("improvement_threshold", 0.05)),

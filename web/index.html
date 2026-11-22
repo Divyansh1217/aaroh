@@ -291,6 +291,7 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
       <nav id="nav">
         <button data-tab="portfolio" class="on"><span class="ic">◈</span>Portfolio</button>
         <button data-tab="live"><span class="ic">●</span>Live</button>
+        <button data-tab="model"><span class="ic">◇</span>Model</button>
         <button data-tab="watchlist"><span class="ic">◎</span>Watchlist</button>
         <button data-tab="scenario"><span class="ic">▶</span>Scenario</button>
         <button data-tab="decisions"><span class="ic">⇄</span>Decisions</button>
@@ -385,6 +386,21 @@ td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:ta
           </div>
           <div class="stats" id="liveStats" style="margin-top:14px"></div>
           <div id="liveTable"></div>
+        </div>
+      </section>
+
+      <!-- ================= MODEL ================= -->
+      <section class="tab" id="tab-model">
+        <div class="panel">
+          <header><h3>Prediction model</h3>
+            <span class="right" id="modelNote">—</span></header>
+          <div style="padding:14px 18px 4px;font-size:12px;color:var(--text-3);line-height:1.6">
+            18-feature Random Forest, expanding walk-forward, every scored bar out of
+            sample. <b style="color:var(--text-2)">IC near zero means no usable signal</b> —
+            the panel says so rather than dressing it up. Slow: it trains as it goes.
+          </div>
+          <div class="stats" id="modelStats" style="margin-top:14px"></div>
+          <div id="modelTable"></div>
         </div>
       </section>
 
@@ -789,6 +805,41 @@ async function loadPortfolio(){
 }
 
 /* ---------- watchlist ---------- */
+async function loadModel(){
+  $('#modelTable').innerHTML = skeleton();
+  let d;
+  try{ d = await api('/api/model?period=5y'); }
+  catch(e){ $('#modelTable').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  if(d.error){ $('#modelTable').innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
+
+  $('#modelNote').textContent = `${d.n_scored} scored bars`;
+  const ic = d.pooled_ic;
+  const verdict = Math.abs(ic) < 0.05 ? 'no usable signal'
+                : (ic > 0 ? 'positive rank correlation' : 'inverted ranking');
+  $('#modelStats').innerHTML = [
+    {k:'Pooled IC', v: (ic>=0?'+':'') + Number(ic).toFixed(4), s: verdict},
+    {k:'Scored bars', v: d.n_scored, s: 'out of sample'},
+    {k:'Features', v: (d.symbols[0]?.features||[]).length || 18, s: 'horizon 20d'},
+  ].map(x=>`<div class="stat"><div class="k">${esc(x.k)}</div>
+    <div class="v">${x.v}</div><div class="s">${esc(x.s)}</div></div>`).join('');
+
+  const rows = (d.symbols||[]).filter(r=>!r.error);
+  $('#modelTable').innerHTML = rows.length ? `<table><thead><tr>
+    <th>Symbol</th><th class="num">Scored</th><th class="num">IC</th>
+    <th class="num">Accuracy</th><th class="num">Base rate</th>
+    <th class="num">Long-only</th><th class="num">Model calls</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr>
+        <td><span class="sym">${esc(sym(r.symbol))}</span></td>
+        <td class="num">${r.scored}</td>
+        <td class="num ${Math.abs(r.ic)<0.05?'':'gain'}">${r.ic>=0?'+':''}${Number(r.ic).toFixed(3)}</td>
+        <td class="num">${Number(r.accuracy).toFixed(3)}</td>
+        <td class="num">${Number(r.base_rate).toFixed(3)}</td>
+        <td class="num ${cls(r.long_only_mean_ret)}">${pct(r.long_only_mean_ret*100)}</td>
+        <td class="num ${cls(r.model_call_mean_ret)}">${pct(r.model_call_mean_ret*100)}</td>
+      </tr>`).join('')}</tbody></table>`
+    : '<div class="empty">No model results.</div>';
+}
+
 async function loadLive(){
   $('#liveTable').innerHTML = skeleton();
   let d;
@@ -1058,15 +1109,16 @@ async function loadScenario(){
     : '<div class="empty"><b>No trades</b>The gate declined every opportunity in this window.</div>';
 }
 
-const TITLES = {portfolio:'Portfolio', live:'Live', watchlist:'Watchlist', scenario:'Scenario',
+const TITLES = {portfolio:'Portfolio', live:'Live', model:'Model', watchlist:'Watchlist', scenario:'Scenario',
                 decisions:'Decisions', research:'Research', risk:'Risk'};
 function switchTab(name){
   state.tab = name;
   $$('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===name));
   $$('.tab').forEach(s=>s.classList.toggle('on', s.id==='tab-'+name));
   $('#title').textContent = TITLES[name] || name;
-  guard(({portfolio:loadPortfolio, live:loadLive, watchlist:loadWatchlist,
-           scenario:loadScenario, decisions:loadDecisions, risk:loadRisk})[name]
+  guard(({portfolio:loadPortfolio, live:loadLive, model:loadModel,
+           watchlist:loadWatchlist, scenario:loadScenario,
+           decisions:loadDecisions, risk:loadRisk})[name]
          || (()=>Promise.resolve()));
   if(name==='research' && researchSymbol) guard(loadResearch);
 }

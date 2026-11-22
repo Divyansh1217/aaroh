@@ -17,3 +17,7 @@ psycopg2-binary==2.9.10
 
 # MCP server — the tool surface and the /mcp endpoint
 mcp==1.28.1
+
+# Prediction model and the reasoning orchestration graph
+scikit-learn==1.6.1
+langgraph==0.3.31

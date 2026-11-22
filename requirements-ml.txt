@@ -1,0 +1,11 @@
+# Optional: experiment tracking for `run.py ml`.
+#
+# MLflow is heavy and only needed when training locally, so it stays out of the
+# deployed image. Install with:
+#
+#     pip install -r requirements-ml.txt
+#
+# Tracking writes to data/mlflow/mlflow.db by default; override with
+# AAROH_MLFLOW. The training command works without it — `run.py ml --no-mlflow`
+# skips tracking entirely.
+mlflow==2.21.3

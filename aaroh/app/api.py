@@ -609,3 +609,19 @@ def live() -> dict:
         "acted": len(acted), "declined": len(rows) - len(acted),
         "rows": rows,
     }
+
+
+def model_report(period: str = "5y") -> dict:
+    """Walk-forward evaluation of the prediction model. Honest by construction."""
+    from ..core import ml_model
+    s = _load_settings()
+    frames = {}
+    for sym in (s.watchlist or []):
+        try:
+            frames[sym] = _symbol_df(sym, s, period=period)
+        except Exception as e:              # noqa: BLE001
+            return {"error": f"{sym}: {type(e).__name__}: {e}"}
+    if not frames:
+        return {"error": "no data"}
+    res = ml_model.evaluate(frames, log=False)
+    return res

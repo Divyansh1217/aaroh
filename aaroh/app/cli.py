@@ -1017,6 +1017,53 @@ def cmd_import(args, s: Settings) -> int:
         print(f"  {t:18s} {n} rows")
     print("\ndone.")
     return 0
+def cmd_ml(args, s: Settings) -> int:
+    """Train and evaluate the Random Forest, honestly, out of sample."""
+    from aaroh.core import ml_model
+
+    symbols = ([x.strip().upper() for x in args.symbols.split(",") if x.strip()]
+               if args.symbols else list(s.watchlist))
+    period = args.period or "5y"
+    frames = {}
+    for sym in symbols:
+        try:
+            frames[sym] = market_data.to_frame(
+                market_data.history(sym, period=period, interval="1d"))
+        except Exception as e:              # noqa: BLE001
+            print(f"  {sym:14s} data unavailable: {type(e).__name__}")
+    if not frames:
+        print("ERROR: no data")
+        return 1
+
+    print(f"\nrandom forest — walk-forward, {period}, {len(frames)} names")
+    print(f"  features {len(ml_model.FEATURE_NAMES)}  horizon {ml_model.features.HORIZON}d"
+          f"  target: forward return > 0\n")
+    res = ml_model.evaluate(frames, log=not args.no_mlflow)
+
+    print(f"{'symbol':14s} {'scored':>7s} {'IC':>7s} {'acc':>7s} {'base':>7s} "
+          f"{'long':>8s} {'model':>8s}")
+    print("-" * 68)
+    for r in res["symbols"]:
+        if "error" in r:
+            print(f"{r['symbol']:14s}  {r['error']}")
+            continue
+        print(f"{r['symbol']:14s} {r['scored']:7d} {r['ic']:7.3f} "
+              f"{r['accuracy']:7.3f} {r['base_rate']:7.3f} "
+              f"{r['long_only_mean_ret']*100:7.2f}% {r['model_call_mean_ret']*100:7.2f}%")
+    print("-" * 68)
+    print(f"  pooled IC {res['pooled_ic']:+.4f} over {res['n_scored']} scored bars")
+
+    ic = res["pooled_ic"]
+    if abs(ic) < 0.05:
+        print("\n  verdict: no usable signal. IC near zero means the ranking is")
+        print("  indistinguishable from noise; the model does not beat the base rate.")
+    elif ic > 0:
+        print("\n  verdict: positive rank correlation out of sample.")
+    else:
+        print("\n  verdict: negative rank correlation — the ranking is inverted.")
+    print()
+    return 0
+
 
 def cmd_gate_attribution(args, s: Settings) -> int:
     """What each entry rule is worth, on one shared-capital book."""
@@ -1286,6 +1333,10 @@ def main(argv: list[str] | None = None) -> int:
     ga.add_argument("--start", default=None)
     ga.add_argument("--end", default=None)
     ga.add_argument("--symbols", default=None, help="comma separated, default watchlist")
+    ml = sub.add_parser("ml", help="train and evaluate the random forest, out of sample")
+    ml.add_argument("--symbols", default=None, help="comma separated, default watchlist")
+    ml.add_argument("--period", default=None, help="default 5y")
+    ml.add_argument("--no-mlflow", action="store_true", help="skip experiment tracking")
     ex = sub.add_parser("export", help="dump local history to one JSON file")
     ex.add_argument("--out", default=None)
     im = sub.add_parser("import", help="load an export into the current database")
@@ -1319,6 +1370,7 @@ def main(argv: list[str] | None = None) -> int:
         "benchmark": cmd_benchmark, "export": cmd_export, "import": cmd_import,
         "scenario": cmd_scenario,
         "gate-attribution": cmd_gate_attribution,
+        "ml": cmd_ml,
     }
     if args.cmd in dispatch:
         return dispatch[args.cmd](args, s)

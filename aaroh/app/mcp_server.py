@@ -64,6 +64,17 @@ def aaroh_overview() -> dict:
 
 
 @app.tool()
+def aaroh_model(period: str = "5y") -> dict:
+    """Walk-forward evaluation of the Random Forest prediction model.
+
+    Returns rank IC, accuracy against the base rate, and the per-symbol split.
+    IC near zero means no usable signal — the tool reports that, not a verdict.
+    """
+    from ..app import api
+    return api.model_report(period=period)
+
+
+@app.tool()
 def aaroh_watchlist() -> list[dict]:
     """Every watchlist name: direction, composite, regime, data quality."""
     from ..app import api
