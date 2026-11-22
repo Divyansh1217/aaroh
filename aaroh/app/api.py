@@ -611,9 +611,30 @@ def live() -> dict:
     }
 
 
+_MODEL_CACHE = {"at": 0.0, "key": None, "rows": None}
+_MODEL_TTL = 86400          # the model is retrained once a day, not per page load
+
+
 def model_report(period: str = "5y") -> dict:
-    """Walk-forward evaluation of the prediction model. Honest by construction."""
+    """Walk-forward evaluation of the prediction model. Honest by construction.
+
+    Training is slow — roughly a hundred forest fits per name — so the result
+    is cached in the database for a day, the same way /api/simulation is.
+    """
+    import time
     from ..core import ml_model
+
+    key = f"model:{period}"
+    now = time.time()
+    if (_MODEL_CACHE["rows"] is not None and _MODEL_CACHE["key"] == key
+            and now - _MODEL_CACHE["at"] < _MODEL_TTL):
+        return _MODEL_CACHE["rows"]
+
+    cached = _cache_get(key)
+    if cached is not None:
+        _MODEL_CACHE.update(at=now, key=key, rows=cached)
+        return cached
+
     s = _load_settings()
     frames = {}
     for sym in (s.watchlist or []):
@@ -630,4 +651,10 @@ def model_report(period: str = "5y") -> dict:
         return {"error": ("not enough history to score — need at least "
                           f"{ml_model.TRAIN_BLOCK + ml_model.TEST_BLOCK} bars "
                           f"({errs[0] if errs else 'no scored bars'})")}
+
+    for r in res.get("symbols", []):
+        r.pop("predictions", None)
+        r.pop("actuals", None)
+    _cache_set(key, res)
+    _MODEL_CACHE.update(at=time.time(), key=key, rows=res)
     return res
