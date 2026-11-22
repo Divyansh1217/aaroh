@@ -528,6 +528,22 @@ async function api(path, opts){
 const post = (p, b) => api(p, {method:'POST', headers:{'content-type':'application/json'},
                                  body: JSON.stringify(b||{})});
 
+/* Poll a background job until it finishes, then hand it to onDone. */
+async function pollJob(id, onDone, tries=240){
+  for(let i=0;i<(tries||240);i++){
+    let j;
+    try{ j = await api('/api/jobs/'+encodeURIComponent(id)); }
+    catch(e){ await new Promise(r=>setTimeout(r,5000)); continue; }
+    if(j.status === 'done' || j.status === 'failed' || j.status === 'error'){
+      if(j.status !== 'done') throw new Error(j.error || 'job failed');
+      if(onDone) await onDone(j.result);
+      return j;
+    }
+    await new Promise(r=>setTimeout(r,5000));
+  }
+  throw new Error('timed out waiting for the job');
+}
+
 /* ---------- charts ---------- */
 function makeChart(id, o){
   if(state.charts[id]){ try{state.charts[id].destroy();}catch(e){} delete state.charts[id]; }
@@ -810,6 +826,21 @@ async function loadModel(){
   let d;
   try{ d = await api('/api/model?period=5y'); }
   catch(e){ $('#modelTable').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+
+  if(d.status === 'not_ready'){
+    $('#modelTable').innerHTML = `<div class="empty">Model not trained yet.
+      <button class="btn" id="trainModel" style="margin-top:10px">Train now</button>
+      <div class="muted" style="margin-top:8px">Takes a few minutes — it runs in the
+      background and this page will pick up when it finishes.</div></div>`;
+    $('#trainModel').onclick = async () => {
+      $('#modelTable').innerHTML = `<div class="empty">Training… this takes a few minutes.</div>`;
+      try{
+        const job = await post('/api/model?period=5y');
+        await pollJob(job.id, async () => { await loadModel(); });
+      }catch(e){ $('#modelTable').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    };
+    return;
+  }
   if(d.error){ $('#modelTable').innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
 
   $('#modelNote').textContent = `${d.n_scored} scored bars`;

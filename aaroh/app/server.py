@@ -132,11 +132,27 @@ def overview() -> dict:
 
 @app.get("/api/model")
 def model(period: str = "5y") -> dict:
-    """Walk-forward evaluation of the prediction model."""
+    """Cached model report, or {"status": "not_ready"} until trained."""
     try:
-        return api.model_report(period=period)
+        cached = api.model_cached(period)
     except Exception as e:
-        raise HTTPException(502, f"model evaluation failed: {e}")
+        raise HTTPException(502, f"model lookup failed: {e}")
+    if cached is None:
+        return {"status": "not_ready",
+                "hint": "POST /api/model to train; poll the returned job"}
+    return cached
+
+
+@app.post("/api/model")
+def train_model(period: str = "5y") -> dict:
+    """Train the model in the background — it takes minutes."""
+    job = JOBS.new("model")
+
+    def work():
+        return api.model_report(period=period)
+
+    threading.Thread(target=_run_job, args=(job, work), daemon=True).start()
+    return job.as_dict()
 
 
 @app.get("/api/live")

@@ -7,6 +7,7 @@ functions back the HTTP surface, the CLI and the tests.
 from __future__ import annotations
 
 import datetime as dt
+import time
 
 import json
 from pathlib import Path
@@ -615,25 +616,23 @@ _MODEL_CACHE = {"at": 0.0, "key": None, "rows": None}
 _MODEL_TTL = 86400          # the model is retrained once a day, not per page load
 
 
+def model_cached(period: str = "5y") -> dict | None:
+    """The cached report, or None when it has not been trained yet."""
+    cached = _cache_get(f"model:{period}")
+    if cached is not None:
+        _MODEL_CACHE.update(at=time.time(), key=f"model:{period}", rows=cached)
+    return cached
+
+
 def model_report(period: str = "5y") -> dict:
     """Walk-forward evaluation of the prediction model. Honest by construction.
 
-    Training is slow — roughly a hundred forest fits per name — so the result
-    is cached in the database for a day, the same way /api/simulation is.
+    Training is slow — roughly a hundred forest fits per name — so this runs as
+    a background job and the result is cached in the database for a day, the
+    same way /api/simulation is. A synchronous request would outlive a free-tier
+    instance.
     """
-    import time
     from ..core import ml_model
-
-    key = f"model:{period}"
-    now = time.time()
-    if (_MODEL_CACHE["rows"] is not None and _MODEL_CACHE["key"] == key
-            and now - _MODEL_CACHE["at"] < _MODEL_TTL):
-        return _MODEL_CACHE["rows"]
-
-    cached = _cache_get(key)
-    if cached is not None:
-        _MODEL_CACHE.update(at=now, key=key, rows=cached)
-        return cached
 
     s = _load_settings()
     frames = {}
@@ -655,6 +654,6 @@ def model_report(period: str = "5y") -> dict:
     for r in res.get("symbols", []):
         r.pop("predictions", None)
         r.pop("actuals", None)
-    _cache_set(key, res)
-    _MODEL_CACHE.update(at=time.time(), key=key, rows=res)
+    _cache_set(f"model:{period}", res)
+    _MODEL_CACHE.update(at=time.time(), key=f"model:{period}", rows=res)
     return res
