@@ -1018,6 +1018,22 @@ def cmd_import(args, s: Settings) -> int:
     print("\ndone.")
     return 0
 
+def cmd_gate_attribution(args, s: Settings) -> int:
+    """What each entry rule is worth, on one shared-capital book."""
+    from aaroh.service import gate_attribution
+
+    start = args.start or "2023-11-21"
+    end = args.end or "2026-11-20"
+    symbols = ([x.strip().upper() for x in args.symbols.split(",") if x.strip()]
+               if args.symbols else list(s.watchlist))
+
+    print(f"\ngate attribution  {start} -> {end}   {len(symbols)} names")
+    print("             one shared-capital book, real costs\n")
+    r = gate_attribution.run(s, start, end, symbols)
+    print(gate_attribution.format_table(r))
+    print("\n  slow on purpose: four portfolio replays\n")
+    return 0
+
 
 def cmd_scenario(args, s: Settings) -> int:
     """Run a point-in-time scenario over a historical window."""
@@ -1265,6 +1281,11 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--end", default=None)
     sc.add_argument("--symbols", default=None, help="comma separated, default watchlist")
     sc.add_argument("--show-trades", action="store_true")
+    ga = sub.add_parser("gate-attribution",
+                        help="what each entry rule is worth on one book")
+    ga.add_argument("--start", default=None)
+    ga.add_argument("--end", default=None)
+    ga.add_argument("--symbols", default=None, help="comma separated, default watchlist")
     ex = sub.add_parser("export", help="dump local history to one JSON file")
     ex.add_argument("--out", default=None)
     im = sub.add_parser("import", help="load an export into the current database")
@@ -1297,6 +1318,7 @@ def main(argv: list[str] | None = None) -> int:
         "classify": cmd_classify, "mcp": cmd_mcp, "research": cmd_research,
         "benchmark": cmd_benchmark, "export": cmd_export, "import": cmd_import,
         "scenario": cmd_scenario,
+        "gate-attribution": cmd_gate_attribution,
     }
     if args.cmd in dispatch:
         return dispatch[args.cmd](args, s)
