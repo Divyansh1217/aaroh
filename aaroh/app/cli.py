@@ -656,8 +656,14 @@ def cmd_paper_replay(args, s: Settings) -> int:
               f"{r['net_pnl']:>+12,.0f} {r['return_pct']:>+8.2f}% "
               f"{str(r['profit_factor']):>6s} {r['max_drawdown']:>+10,.0f}  {r['exit_reasons']}")
     print("-" * 92)
-    print(f"  combined net: {total:+,.0f} on {limits.capital:,.0f} capital "
-          f"({total / limits.capital * 100:+.2f}%)\n")
+    # Each symbol above is replayed as its own book with the full capital, so the
+    # P&L sum is not a return on one book — dividing it by a single capital
+    # overstates the result by the number of symbols.
+    books = max(len(symbols), 1)
+    print(f"  combined net: {total:+,.0f} across {books} independent "
+          f"{limits.capital:,.0f}-capital books "
+          f"({total / (limits.capital * books) * 100:+.2f}% per book)")
+    print("  for one book with shared capital, use: run.py scenario --start ... --end ...\n")
     return 0
 
 
