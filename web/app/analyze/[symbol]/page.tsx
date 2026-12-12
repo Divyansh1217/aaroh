@@ -14,6 +14,8 @@ export default function AnalyzePage() {
   const [data, setData] = useState<SymbolDetail | null>(null);
   const [bars, setBars] = useState<Bars[]>([]);
   const [backtest, setBacktest] = useState<Record<string, unknown> | null>(null);
+  const [btLoading, setBtLoading] = useState(false);
+  const [btErr, setBtErr] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [job, setJob] = useState<Job | null>(null);
@@ -23,19 +25,37 @@ export default function AnalyzePage() {
     setLoading(true);
     setErr(null);
     try {
-      const [d, h, bt] = await Promise.all([
+      // Fast first paint: thesis + history only. The backtest is heavy (~70s
+      // server-side) and is fetched separately so the page never blocks on it.
+      const [d, h] = await Promise.all([
         api.symbol(symbol),
         api.symbolHistory(symbol, "1y").catch(() => null),
-        api.symbolBacktest(symbol).catch(() => null),
       ]);
       setData(d);
       setBars(h?.bars || []);
-      setBacktest(bt);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
     }
+  }, [symbol]);
+
+  useEffect(() => {
+    if (!symbol) return;
+    let cancelled = false;
+    setBtLoading(true);
+    setBtErr(null);
+    const timer = setTimeout(() => {
+      if (!cancelled) {
+        setBtLoading(false);
+        setBtErr("Backtest timed out on the server (it can take ~70s).");
+      }
+    }, 120000);
+    api.symbolBacktest(symbol)
+      .then((bt) => { if (!cancelled) setBacktest(bt); })
+      .catch((e) => { if (!cancelled) setBtErr(e instanceof Error ? e.message : String(e)); })
+      .finally(() => { if (!cancelled) { clearTimeout(timer); setBtLoading(false); } });
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [symbol]);
 
   useEffect(() => {
@@ -190,13 +210,19 @@ export default function AnalyzePage() {
         </div>
       </Section>
 
-      <Section title="Backtest (symbol)" hint="Strategy backtest net of costs — a backtest, not a live position.">
+      <Section title="Backtest (symbol)" hint="Strategy backtest net of costs — a backtest, not a live position. Heavy: computed on the server (~70s), so it loads after the thesis.">
         <div className="card">
-          {backtest ? (
+          {btLoading ? (
+            <div className="loading">Running backtest on the server (this can take ~70s)…</div>
+          ) : btErr ? (
+            <ErrorBox msg={btErr} />
+          ) : backtest ? (
             <div className="small">
               <pre>{JSON.stringify(backtest, null, 2).slice(0, 2500)}</pre>
             </div>
-          ) : <div className="muted small">No backtest data.</div>}
+          ) : (
+            <div className="muted small">No backtest data.</div>
+          )}
         </div>
       </Section>
 
