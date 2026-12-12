@@ -14,11 +14,13 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import api
+from . import auth as authz
 from ..core import signal
 from ..core.config import Settings
 from ..service.analysis import analyse
@@ -120,9 +122,47 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def _auth_middleware(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path not in (
+        "/api/health",
+        "/api/auth/login",
+        "/api/auth/status",
+    ):
+        hdr = request.headers.get("authorization", "")
+        if not hdr.startswith("Bearer "):
+            return JSONResponse({"detail": "missing bearer token"}, status_code=401)
+        if authz.decode_token(hdr[7:]) is None:
+            return JSONResponse({"detail": "invalid or expired token"}, status_code=401)
+    return await call_next(request)
+
+
 @app.get("/api/health")
 def health() -> dict:
     return api.health()
+
+
+class LoginBody(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/api/auth/login")
+def login(body: LoginBody) -> dict:
+    if not authz.check_credentials(body.username, body.password):
+        raise HTTPException(401, "invalid credentials")
+    return {"token": authz.make_token(body.username), "user": body.username, "expires_in": authz.TTL}
+
+
+@app.get("/api/auth/status")
+def auth_status(authorization: str | None = Header(default=None)) -> dict:
+    authed = bool(
+        authorization
+        and authorization.startswith("Bearer ")
+        and authz.decode_token(authorization[7:]) is not None
+    )
+    return {"enforced": True, "authed": authed}
 
 
 @app.get("/api/overview")
