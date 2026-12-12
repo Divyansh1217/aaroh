@@ -25,3 +25,9 @@ services:
         sync: false          # paste the Neon connection string
       - key: OMNIROUTE_API_KEY
         sync: false
+      - key: AAROH_USERNAME
+        value: "divya"
+      - key: AAROH_PASSWORD
+        generateValue: true
+      - key: AAROH_SECRET
+        generateValue: true
