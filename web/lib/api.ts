@@ -36,12 +36,35 @@ export class ApiError extends Error {
   }
 }
 
+const TOKEN_KEY = "aaroh_token";
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
+export function setToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+export function clearToken() {
+  setToken(null);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getToken();
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { "content-type": "application/json", ...(init?.headers || {}) },
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers || {}),
+    },
   });
   if (!res.ok) {
+    if (res.status === 401 && path !== "/api/auth/login") {
+      clearToken();
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("aaroh:unauthorized"));
+    }
     let detail = "";
     try {
       const j = await res.json();
@@ -64,6 +87,17 @@ function post<T>(path: string, body?: unknown): Promise<T> {
 
 export const api = {
   health: () => get<Health>("/api/health"),
+  // fast, unauthenticated liveness probe used by the nav status dot
+  authStatus: () => get<{ enforced: boolean; authed: boolean }>("/api/auth/status"),
+  login: (username: string, password: string) =>
+    request<{ token: string; user: string; expires_in: number }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }).then((r) => {
+      setToken(r.token);
+      return r;
+    }),
+  logout: () => setToken(null),
   overview: () => get<Overview>("/api/overview"),
   live: () => get<LiveResponse>("/api/live"),
   watchlist: () => get<WatchlistRow[]>("/api/watchlist"),
